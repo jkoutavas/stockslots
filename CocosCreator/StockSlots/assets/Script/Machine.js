@@ -21,7 +21,7 @@ var stopsCount = 32;
 var symbols = [];
 var totalLetters = 0;
 var values = [];
-var version = "v0.1";
+var version = "v0.2";
 
 function shuffelWord (word){
     var shuffledWord = '';
@@ -263,7 +263,7 @@ cc.Class({
     
     if( hits.length ) {
       hits = [];
-      draNode.clear();
+      drawNode.clear();
       this.renderLines();
     }
     
