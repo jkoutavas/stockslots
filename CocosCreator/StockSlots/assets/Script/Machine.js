@@ -193,7 +193,7 @@ cc.Class({
     this.node._sgNode.addChild(drawNode);
     this.renderLines();
             
-    var url = cc.url.raw( './companylist.json' );
+    var url = cc.url.raw( 'resources/companylist.json' );
     var that = this;
     cc.loader.load( url, function( err, res)
     {
