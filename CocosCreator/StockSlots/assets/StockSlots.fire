@@ -863,9 +863,9 @@
     },
     "_enabled": true,
     "_useOriginalSize": false,
-    "_actualFontSize": 20,
-    "_fontSize": 20,
-    "_lineHeight": 20,
+    "_actualFontSize": 14,
+    "_fontSize": 14,
+    "_lineHeight": 14,
     "_enableWrapText": true,
     "_N$file": null,
     "_isSystemFontUsed": true,
@@ -910,7 +910,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 0,
-      "height": 40
+      "height": 28
     },
     "_rotationX": 0,
     "_rotationY": 0,
@@ -918,8 +918,8 @@
     "_scaleY": 1.5384615,
     "_position": {
       "__type__": "cc.Vec2",
-      "x": 225,
-      "y": -452
+      "x": 150,
+      "y": -296
     },
     "_skewX": 0,
     "_skewY": 0,
@@ -974,13 +974,13 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 1000,
-      "height": 1000
+      "width": 650,
+      "height": 650
     },
     "_rotationX": 0,
     "_rotationY": 0,
-    "_scaleX": 0.65,
-    "_scaleY": 0.65,
+    "_scaleX": 1,
+    "_scaleY": 1,
     "_position": {
       "__type__": "cc.Vec2",
       "x": -10,
@@ -1027,7 +1027,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 0,
-      "height": 20
+      "height": 14
     },
     "_rotationX": 0,
     "_rotationY": 0,
@@ -1035,8 +1035,8 @@
     "_scaleY": 1.5384615,
     "_position": {
       "__type__": "cc.Vec2",
-      "x": -97,
-      "y": -452
+      "x": -58,
+      "y": -295
     },
     "_skewX": 0,
     "_skewY": 0,
@@ -1054,9 +1054,9 @@
     },
     "_enabled": true,
     "_useOriginalSize": false,
-    "_actualFontSize": 20,
-    "_fontSize": 20,
-    "_lineHeight": 20,
+    "_actualFontSize": 14,
+    "_fontSize": 14,
+    "_lineHeight": 14,
     "_enableWrapText": true,
     "_N$file": null,
     "_isSystemFontUsed": true,
@@ -1101,7 +1101,7 @@
     "_contentSize": {
       "__type__": "cc.Size",
       "width": 0,
-      "height": 20
+      "height": 14
     },
     "_rotationX": 0,
     "_rotationY": 0,
@@ -1109,8 +1109,8 @@
     "_scaleY": 1.5384615,
     "_position": {
       "__type__": "cc.Vec2",
-      "x": -8,
-      "y": -376
+      "x": -5,
+      "y": -246
     },
     "_skewX": 0,
     "_skewY": 0,
@@ -1128,9 +1128,9 @@
     },
     "_enabled": true,
     "_useOriginalSize": false,
-    "_actualFontSize": 20,
-    "_fontSize": 20,
-    "_lineHeight": 20,
+    "_actualFontSize": 14,
+    "_fontSize": 14,
+    "_lineHeight": 14,
     "_enableWrapText": true,
     "_N$file": null,
     "_isSystemFontUsed": true,
@@ -1181,8 +1181,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 100,
-      "height": 40
+      "width": 70,
+      "height": 32
     },
     "_rotationX": 0,
     "_rotationY": 0,
@@ -1190,8 +1190,8 @@
     "_scaleY": 1,
     "_position": {
       "__type__": "cc.Vec2",
-      "x": 410,
-      "y": -450
+      "x": 255,
+      "y": -294
     },
     "_skewX": 0,
     "_skewY": 0,
@@ -1261,9 +1261,9 @@
     },
     "_enabled": true,
     "_useOriginalSize": false,
-    "_actualFontSize": 30,
-    "_fontSize": 30,
-    "_lineHeight": 40,
+    "_actualFontSize": 24,
+    "_fontSize": 24,
+    "_lineHeight": 24,
     "_enableWrapText": false,
     "_N$file": null,
     "_isSystemFontUsed": true,
