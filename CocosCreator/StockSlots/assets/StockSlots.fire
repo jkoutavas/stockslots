@@ -874,7 +874,7 @@
     "_isSystemFontUsed": true,
     "_spacingX": 0,
     "_N$string": "\n",
-    "_N$horizontalAlign": 1,
+    "_N$horizontalAlign": 0,
     "_N$verticalAlign": 1,
     "_N$fontFamily": "Arial",
     "_N$overflow": 0
@@ -921,8 +921,8 @@
     "_scaleY": 1.5384615,
     "_position": {
       "__type__": "cc.Vec2",
-      "x": -163,
-      "y": -446
+      "x": 227,
+      "y": -395
     },
     "_skewX": 0,
     "_skewY": 0,
@@ -1035,8 +1035,8 @@
     "_scaleY": 1.5384615,
     "_position": {
       "__type__": "cc.Vec2",
-      "x": -372,
-      "y": -446
+      "x": -95,
+      "y": -397
     },
     "_skewX": 0,
     "_skewY": 0,
@@ -1062,7 +1062,7 @@
     "_isSystemFontUsed": true,
     "_spacingX": 0,
     "_N$string": "",
-    "_N$horizontalAlign": 1,
+    "_N$horizontalAlign": 0,
     "_N$verticalAlign": 1,
     "_N$fontFamily": "Arial",
     "_N$overflow": 0
@@ -1116,8 +1116,8 @@
     "_scaleY": 1,
     "_position": {
       "__type__": "cc.Vec2",
-      "x": 400,
-      "y": -454
+      "x": 413,
+      "y": -398
     },
     "_skewX": 0,
     "_skewY": 0,
@@ -1159,8 +1159,8 @@
     },
     "_contentSize": {
       "__type__": "cc.Size",
-      "width": 100,
-      "height": 40
+      "width": 200,
+      "height": 60
     },
     "_rotationX": 0,
     "_rotationY": 0,
@@ -1187,14 +1187,14 @@
     },
     "_enabled": true,
     "_useOriginalSize": false,
-    "_actualFontSize": 40,
-    "_fontSize": 20,
+    "_actualFontSize": 30,
+    "_fontSize": 30,
     "_lineHeight": 40,
     "_enableWrapText": false,
     "_N$file": null,
     "_isSystemFontUsed": true,
     "_spacingX": 0,
-    "_N$string": "button",
+    "_N$string": "Spin",
     "_N$horizontalAlign": 1,
     "_N$verticalAlign": 1,
     "_N$fontFamily": "Arial",
