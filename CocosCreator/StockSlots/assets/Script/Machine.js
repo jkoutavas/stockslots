@@ -21,6 +21,7 @@ var stopsCount = 32;
 var symbols = [];
 var totalLetters = 0;
 var values = [];
+var version = "v0.1";
 
 function shuffelWord (word){
     var shuffledWord = '';
@@ -99,7 +100,14 @@ cc.Class({
       serializable: true,
       visible: true,
       readonly: true,
-    }
+    },
+    versionLabel: {
+      default: null,
+      type: cc.Label,
+      serializable: true,
+      visible: true,
+      readonly: true,
+    }    
   },
 
   generateReel: function(rotate) {
@@ -190,6 +198,8 @@ cc.Class({
   // use this for initialization
   onLoad: function() {
 
+    this.versionLabel.string = version;
+    
     this.node._sgNode.addChild(drawNode);
     this.renderLines();
             
