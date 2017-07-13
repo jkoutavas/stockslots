@@ -21,7 +21,7 @@ var stopsCount = 32;
 var symbols = [];
 var totalLetters = 0;
 var values = [];
-var version = "v0.2";
+var version = "v0.3";
 
 function shuffelWord (word){
     var shuffledWord = '';
@@ -94,7 +94,7 @@ cc.Class({
       visible: true,
       readonly: true,
     },
-    resultsLabel: {
+    tickerLabel: {
       default: null,
       type: cc.Label,
       serializable: true,
@@ -215,7 +215,7 @@ cc.Class({
       }
 //      console.log(symbols)
       
-      console.log("Welcome to Stock Slot…");
+      that.startTicker("Welcome to Stock Slots… give'r a spin!");
 
       that.betLabel.string = formatter.format(betSize);
       that.creditsLabel.string = formatter.format(credits);
@@ -257,7 +257,24 @@ cc.Class({
     drawNode.setDrawColor(new cc.Color(255,0,0,50));
     drawNode.drawSegment(cc.p(lineXStart,lineY[i]+1), cc.p(lineXEnd,lineY[i]+1),3,cc.Color(255,0,0,100));
   },
-   
+
+  tickerScroller: function () {
+    var text = this.tickerLabel.string;
+//    text = text[text.length - 1] + text.substring(0, text.length - 1);
+    var list = text.split("");
+    var letter = list.shift(); // Removes the first element of an array
+    var add = list.push(letter); //	Adds new elements to the end of an array
+ 
+    this.tickerLabel.string = list.join("");
+  },
+
+  startTicker: function(str) {
+    let padding = 76 - str.length;
+    str = ' '.repeat(padding) + str;
+    this.tickerLabel.string = str;
+    this.schedule(this.tickerScroller, .1);
+  },
+  
   spin: function() {
     console.log("spin beginning");
     
@@ -282,7 +299,8 @@ cc.Class({
 
     credits -= betSize;
     this.creditsLabel.string = formatter.format(credits);
-    this.resultsLabel.string = ""
+    this.tickerLabel.string = ""
+    this.unschedule(this.tickerScroller);
     
     reelAnimsDone = 0;
 
@@ -305,7 +323,7 @@ cc.Class({
   onSpinCompleted: function(num) {
     reelAnimsDone++;
     if (reelAnimsDone == reelsCount) {
-      console.log('onSpinCompleted: param1[%s]', num);
+//      console.log('onSpinCompleted: param1[%s]', num);
 
       for (var i = 0; i < reelsCount; i++) {
         for (var j = 0; j < values[i].length - rowsCount; j++) {
@@ -317,15 +335,19 @@ cc.Class({
         console.log("hits="+outcome.hits.length);
         var results = "";
         for(i in outcome.hits ) {
-           let stock = stocks[outcome.hits[i]+1];
-          let result = "Winner! " + stock.FIELD1 + " for " + formatter.format(stock.FIELD3);
+          let stock = stocks[outcome.hits[i]+1];
+          if( results.length ) {
+            results += "   "
+          }
+          let result = stock.FIELD1 + ": " + formatter.format(stock.FIELD3);
           console.log(result);
-          results += result + "\n\n"
+          results += result;
           credits += parseFloat(stock.FIELD3);
         }
-        this.creditsLabel.string = formatter.format(credits);
-        this.resultsLabel.string = results;
-        
+        this.creditsLabel.string = formatter.format(credits);       
+         
+        this.startTicker("Winner!  " + results);
+               
         for(i in outcome.coordinates) {
           let coord = outcome.coordinates[i];
 //          console.log(coord);
@@ -368,6 +390,9 @@ cc.Class({
           }
 */
         }
+      }
+      else {
+        this.startTicker("Try again!");
       }
     } 
   }
