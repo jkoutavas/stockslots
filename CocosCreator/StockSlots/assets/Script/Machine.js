@@ -10,8 +10,8 @@ var freq = new Array(26).fill(0);
 var hits = [];
 var labels = [];
 let lineY = [-130,-40,50,140];
-let lineXStart = -270;
-let lineXEnd = 250;
+let lineXStart = -266;
+let lineXEnd = 240;
 var outcome;
 var reelAnimsDone = 0;
 var reelsCount = 5;
@@ -21,7 +21,7 @@ var stopsCount = 32;
 var symbols = [];
 var totalLetters = 0;
 var values = [];
-var version = "v0.3";
+var version = "v0.4";
 
 function shuffelWord (word){
     var shuffledWord = '';
@@ -269,7 +269,7 @@ cc.Class({
   },
 
   startTicker: function(str) {
-    let padding = 76 - str.length;
+    let padding = 75 - str.length;
     str = ' '.repeat(padding) + str;
     this.tickerLabel.string = str;
     this.schedule(this.tickerScroller, .1);
@@ -391,10 +391,7 @@ cc.Class({
 */
         }
       }
-      else {
-        this.startTicker("Try again!");
-      }
-    } 
+     } 
   }
 
 });
