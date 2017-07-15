@@ -23,7 +23,7 @@ var totalLetters = 0;
 var values = [];
 var version = "v0.4";
 
-function shuffelWord (word){
+function shuffleWord (word){
     var shuffledWord = '';
     var charIndex = 0;
     word = word.split('');
@@ -124,7 +124,7 @@ cc.Class({
     reelContent += "?".repeat(reelContent.length/10);
     //console.log("'"+reelContent+"'")
 
-    var result = shuffelWord(reelContent).substring(0,stopsCount).split("");
+    var result = shuffleWord(reelContent).substring(0,stopsCount).split("");
 
 /*    
     for (i = 0; i < rotate; i++) {
