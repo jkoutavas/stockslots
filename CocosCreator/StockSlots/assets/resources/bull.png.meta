@@ -1,14 +1,14 @@
 {
   "ver": "1.0.0",
-  "uuid": "768f4887-8eea-448b-9524-06b241a735d3",
+  "uuid": "82454aa8-0340-4c47-a0d4-7b84f54c566b",
   "type": "sprite",
   "wrapMode": "clamp",
   "filterMode": "bilinear",
   "subMetas": {
     "bull": {
       "ver": "1.0.3",
-      "uuid": "00dab4f5-bf3c-4783-a4f5-c1b097d137e7",
-      "rawTextureUuid": "768f4887-8eea-448b-9524-06b241a735d3",
+      "uuid": "3e193c1f-e568-4a73-8230-6acaecd10a3e",
+      "rawTextureUuid": "82454aa8-0340-4c47-a0d4-7b84f54c566b",
       "trimType": "auto",
       "trimThreshold": 1,
       "rotated": false,

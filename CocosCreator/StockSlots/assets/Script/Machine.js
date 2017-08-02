@@ -151,7 +151,20 @@ cc.Class({
   },
 
   setStop: function(label, value) {
-    if( value != " ") {
+    if( value == "?" ) {
+      label.enabled = false;
+      
+      var node = new cc.Node();
+      node.parent = label.node;
+      var sprite = node.addComponent(cc.Sprite);
+      bullsAndBears.push(sprite);
+    
+      let url = cc.url.raw("resources/wild.png");
+      let texture = cc.textureCache.addImage(url);
+      sprite.spriteFrame = new cc.SpriteFrame(texture);
+      
+    }
+    else if( value != " ") {
       label.string = value;
       label.enabled = true;
       label.node.color = cc.Color.BLACK;
@@ -164,7 +177,7 @@ cc.Class({
       bullsAndBears.push(sprite);
     
       let name = (Math.floor(Math.random() * 2) == 0) ? "bull" : "bear";
-      let url = cc.url.raw("Texture/"+name+".png");
+      let url = cc.url.raw("resources/"+name+".png");
       let texture = cc.textureCache.addImage(url);
       sprite.spriteFrame = new cc.SpriteFrame(texture);
     }
