@@ -1,4 +1,5 @@
 var betSize = 5.0;
+var bullsAndBears = [];
 var credits = 1000.0;
 var drawNode = new cc.DrawNode();
 var formatter = new Intl.NumberFormat('en-US', {
@@ -21,7 +22,6 @@ var stopsCount = 32;
 var symbols = [];
 var totalLetters = 0;
 var values = [];
-var version = "v0.4";
 
 function shuffleWord (word){
     var shuffledWord = '';
@@ -101,13 +101,6 @@ cc.Class({
       visible: true,
       readonly: true,
     },
-    versionLabel: {
-      default: null,
-      type: cc.Label,
-      serializable: true,
-      visible: true,
-      readonly: true,
-    }    
   },
 
   generateReel: function(rotate) {
@@ -142,7 +135,7 @@ cc.Class({
     }
   },
   
-  populateReel: function(reel, array) {
+  populateReelWithLabels: function(reel, array) {
     var result = [];
     var y = -1440;
     for (var i = 0; i <= array.length; i++) {
@@ -151,13 +144,32 @@ cc.Class({
       node.setPosition(0, y);
       var label = node.addComponent(cc.Label);
       result.push(label);
-      node.color = cc.Color.BLACK;
-      label.string = array[i];
+      this.setStop(label, array[i]);
       y += 90;
     }
     return result;
   },
 
+  setStop: function(label, value) {
+    if( value != " ") {
+      label.string = value;
+      label.enabled = true;
+      label.node.color = cc.Color.BLACK;
+    } else {
+      label.enabled = false;
+      
+      var node = new cc.Node();
+      node.parent = label.node;
+      var sprite = node.addComponent(cc.Sprite);
+      bullsAndBears.push(sprite);
+    
+      let name = (Math.floor(Math.random() * 2) == 0) ? "bull" : "bear";
+      let url = cc.url.raw("Texture/"+name+".png");
+      let texture = cc.textureCache.addImage(url);
+      sprite.spriteFrame = new cc.SpriteFrame(texture);
+    }
+  },
+  
   determineOutcome: function(values) {
 
     // grab the visibile rows
@@ -198,8 +210,6 @@ cc.Class({
   // use this for initialization
   onLoad: function() {
 
-    this.versionLabel.string = version;
-    
     this.node._sgNode.addChild(drawNode);
     this.renderLines();
             
@@ -232,7 +242,7 @@ cc.Class({
       that.generateReels();
       var reels = [that.reel1, that.reel2, that.reel3, that.reel4, that.reel5];
       for (i = 0; i < reelsCount; i++) {
-        labels.push(that.populateReel(reels[i], values[i]));
+        labels.push(that.populateReelWithLabels(reels[i], values[i]));
       
         for (var k = rowsCount; k < values[i].length; k++) {
           labels[i][k].enabled = false;
@@ -289,11 +299,14 @@ cc.Class({
       outcome = this.determineOutcome(values);
      } while( outcome.hits.length > 3 );
 
+    for( i=0; i<bullsAndBears.length; i++) {
+      bullsAndBears[i].node.removeFromParent(true);
+    }
+    bullsAndBears = [];
+    
     for (i = 0; i < reelsCount; i++) {
       for (var k = 0; k < values[i].length; k++) {
-        labels[i][k].string = "" + values[i][k];
-        labels[i][k].enabled = true;
-        labels[i][k].node.color = cc.Color.BLACK;
+        this.setStop(labels[i][k], values[i][k]);
       }
     }
 
