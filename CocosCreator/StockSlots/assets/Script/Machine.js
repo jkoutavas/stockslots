@@ -1,27 +1,27 @@
-var betSize = 5.0;
-var bullsAndBears = [];
-var credits = 1000.0;
-var drawNode = new cc.DrawNode();
-var formatter = new Intl.NumberFormat('en-US', {
+let betSize = 5.0;
+let bullsAndBears = [];
+let credits = 1000.0;
+let drawNode = new cc.DrawNode();
+let formatter = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
   minimumFractionDigits: 2,
 });
-var freq = new Array(26).fill(0);
-var hits = [];
-var labels = [];
-let lineY = [-130,-40,50,140];
-let lineXStart = -266;
-let lineXEnd = 240;
-var outcome;
-var reelAnimsDone = 0;
-var reelsCount = 5;
-var rowsCount = 4;
-var stocks;
-var stopsCount = 32;
-var symbols = [];
-var totalLetters = 0;
-var values = [];
+let freq = new Array(26).fill(0);
+let hits = [];
+let labels = [];
+const lineY = [-130,-40,50,140];
+const lineXStart = -266;
+const lineXEnd = 240;
+let outcome;
+let reelAnimsDone = 0;
+let reelsCount = 5;
+let rowsCount = 4;
+let stocks;
+let stopsCount = 32;
+let symbols = [];
+let totalLetters = 0;
+let values = [];
 
 function shuffleWord (word){
     var shuffledWord = '';
@@ -36,8 +36,8 @@ function shuffleWord (word){
 }
 
 Array.prototype.find = function(regex) {
-  var arr = this;
-  var matches = arr.filter( function(e) { return regex.test(e); } );
+  const arr = this;
+  const matches = arr.filter( function(e) { return regex.test(e); } );
   return matches.map(function(e) { return arr.indexOf(e); } );
 };
 
@@ -154,13 +154,13 @@ cc.Class({
     if( value == "?" ) {
       label.enabled = false;
       
-      var node = new cc.Node();
+      let node = new cc.Node();
       node.parent = label.node;
-      var sprite = node.addComponent(cc.Sprite);
+      let sprite = node.addComponent(cc.Sprite);
       bullsAndBears.push(sprite);
     
-      let url = cc.url.raw("resources/wild.png");
-      let texture = cc.textureCache.addImage(url);
+      const url = cc.url.raw("resources/wild.png");
+      const texture = cc.textureCache.addImage(url);
       sprite.spriteFrame = new cc.SpriteFrame(texture);
       
     }
@@ -171,14 +171,14 @@ cc.Class({
     } else {
       label.enabled = false;
       
-      var node = new cc.Node();
+      let node = new cc.Node();
       node.parent = label.node;
-      var sprite = node.addComponent(cc.Sprite);
+      let sprite = node.addComponent(cc.Sprite);
       bullsAndBears.push(sprite);
     
-      let name = (Math.floor(Math.random() * 2) == 0) ? "bull" : "bear";
-      let url = cc.url.raw("resources/"+name+".png");
-      let texture = cc.textureCache.addImage(url);
+      const name = (Math.floor(Math.random() * 2) == 0) ? "bull" : "bear";
+      const url = cc.url.raw("resources/"+name+".png");
+      const texture = cc.textureCache.addImage(url);
       sprite.spriteFrame = new cc.SpriteFrame(texture);
     }
   },
@@ -186,10 +186,10 @@ cc.Class({
   determineOutcome: function(values) {
 
     // grab the visibile rows
-    var rows = [];
-    for( var i=stopsCount-rowsCount; i<stopsCount; i++ ) {
-      var row = ""
-      for( var j=0; j<reelsCount; j++ ) {
+    let rows = [];
+    for( let i=stopsCount-rowsCount; i<stopsCount; i++ ) {
+      let row = ""
+      for( let j=0; j<reelsCount; j++ ) {
         row += values[j][i];
       }
       rows.push(row);
@@ -197,17 +197,17 @@ cc.Class({
     
  //   console.log(rows);
     
-    var coordinates = [];
-    hits = [];
+    let coordinates = [];
+    let hits = [];
     for(var i in rows) {
-      let rolls = rows[i].trim().split(" ");
-      for(var j in rolls ) {
-        var roll = rolls[j];
+      const rolls = rows[i].trim().split(" ");
+      for(let j in rolls ) {
+        let roll = rolls[j];
         if( roll.length < 2 ) {
           continue;
         }
         let finds = symbols.find(new RegExp('^'+roll.replace(/\?/g, ".?")+'$'));
-        for( var f in finds) {
+        for( let f in finds) {
           let sym = symbols[finds[f]];
           if( sym.length == roll.length ) {
              hits.push(finds[f]);
@@ -226,8 +226,8 @@ cc.Class({
     this.node._sgNode.addChild(drawNode);
     this.renderLines();
             
-    var url = cc.url.raw( 'resources/companylist.json' );
-    var that = this;
+    const url = cc.url.raw( 'resources/companylist.json' );
+    const that = this;
     cc.loader.load( url, function( err, res)
     {
 //      console.log( 'load['+ url +'], err['+err+'] result: ' + JSON.stringify( res ) );
@@ -244,8 +244,8 @@ cc.Class({
       that.creditsLabel.string = formatter.format(credits);
 
       // calculate letter frequencies
-      for( i in symbols ) {
-        for( var j in symbols[i] ) {
+      for( let i in symbols ) {
+        for( let j in symbols[i] ) {
           let index = symbols[i].charCodeAt(j)-65;
           freq[index]++;
         }
@@ -253,11 +253,11 @@ cc.Class({
       }
       
       that.generateReels();
-      var reels = [that.reel1, that.reel2, that.reel3, that.reel4, that.reel5];
-      for (i = 0; i < reelsCount; i++) {
+      const reels = [that.reel1, that.reel2, that.reel3, that.reel4, that.reel5];
+      for (let i = 0; i < reelsCount; i++) {
         labels.push(that.populateReelWithLabels(reels[i], values[i]));
       
-        for (var k = rowsCount; k < values[i].length; k++) {
+        for (let k = rowsCount; k < values[i].length; k++) {
           labels[i][k].enabled = false;
         }
       }      
@@ -271,7 +271,7 @@ cc.Class({
     
   renderLines: function() {
     drawNode.setDrawColor(new cc.Color(0,0,0,20));
-    for (var i=0; i<lineY.length; i++ ) {
+    for (let i=0; i<lineY.length; i++ ) {
       drawNode.drawSegment(cc.p(lineXStart,lineY[i]), cc.p(lineXEnd,lineY[i]),1,cc.Color(0,0,0,20));
     }
   },
@@ -282,17 +282,17 @@ cc.Class({
   },
 
   tickerScroller: function () {
-    var text = this.tickerLabel.string;
+    const text = this.tickerLabel.string;
 //    text = text[text.length - 1] + text.substring(0, text.length - 1);
-    var list = text.split("");
-    var letter = list.shift(); // Removes the first element of an array
-    var add = list.push(letter); //	Adds new elements to the end of an array
+    let list = text.split("");
+    const letter = list.shift(); // Removes the first element of an array
+    list.push(letter); //	Adds new elements to the end of an array
  
     this.tickerLabel.string = list.join("");
   },
 
   startTicker: function(str) {
-    let padding = 75 - str.length;
+    const padding = 75 - str.length;
     str = ' '.repeat(padding) + str;
     this.tickerLabel.string = str;
     this.schedule(this.tickerScroller, .1);
@@ -330,7 +330,7 @@ cc.Class({
     
     reelAnimsDone = 0;
 
-    var animCtrl = this.reel1.node.getComponent(cc.Animation);
+    let animCtrl = this.reel1.node.getComponent(cc.Animation);
     animCtrl.play("Reel", .04);
 
     animCtrl = this.reel2.node.getComponent(cc.Animation);
@@ -351,21 +351,21 @@ cc.Class({
     if (reelAnimsDone == reelsCount) {
 //      console.log('onSpinCompleted: param1[%s]', num);
 
-      for (var i = 0; i < reelsCount; i++) {
-        for (var j = 0; j < values[i].length - rowsCount; j++) {
+      for (let i = 0; i < reelsCount; i++) {
+        for (let j = 0; j < values[i].length - rowsCount; j++) {
           labels[i][j].enabled = false;
         }
       }
       
       if( outcome.hits.length > 0 ) {
         console.log("hits="+outcome.hits.length);
-        var results = "";
-        for(i in outcome.hits ) {
-          let stock = stocks[outcome.hits[i]+1];
+        let results = "";
+        for(let i in outcome.hits ) {
+          const stock = stocks[outcome.hits[i]+1];
           if( results.length ) {
             results += "   "
           }
-          let result = stock.FIELD1 + ": " + formatter.format(stock.FIELD3);
+          const result = stock.FIELD1 + ": " + formatter.format(stock.FIELD3);
           console.log(result);
           results += result;
           credits += parseFloat(stock.FIELD3);
@@ -374,15 +374,15 @@ cc.Class({
          
         this.startTicker("Winner!  " + results);
                
-        for(i in outcome.coordinates) {
-          let coord = outcome.coordinates[i];
+        for(let i in outcome.coordinates) {
+          const coord = outcome.coordinates[i];
 //          console.log(coord);
  
           this.lightLine(coord.row);
  
-          let index = stopsCount+parseInt(coord.row)-rowsCount;
-          var reel = 0;
-          var char = 0;
+          const index = stopsCount+parseInt(coord.row)-rowsCount;
+          let reel = 0;
+          let char = 0;
           while( reel < reelsCount ) {
             if( values[reel][index] == coord.roll[char] ) {
 //              console.log( values[reel][index]+" matches "+coord.roll[char]);
@@ -393,17 +393,17 @@ cc.Class({
           };
 /*        
         for(i in outcome.coordinates) {
-          let coord = outcome.coordinates[i];
+          const coord = outcome.coordinates[i];
           console.log(coord);
           for( j=0; j<reelsCount; j++) {
-            let index = stopsCount+parseInt(coord.row)-rowsCount;
+            const index = stopsCount+parseInt(coord.row)-rowsCount;
             console.log("index:"+index);
             console.log("see "+values[j][index]);
           }
 */
 /*
-          j = 0;
-          var k = 0;
+          let j = 0;
+          let k = 0;
           while( j<coord.roll.length ) {
             while( k<reelsCount ) {
               console.log("comparing "+values[k][coord.row]+" to "+coord.roll[j]);
