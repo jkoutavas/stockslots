@@ -24,8 +24,8 @@ let totalLetters = 0;
 let values = [];
 
 function shuffleWord (word){
-    var shuffledWord = '';
-    var charIndex = 0;
+    let shuffledWord = '';
+    let charIndex = 0;
     word = word.split('');
     while(word.length > 0){
         charIndex = word.length * Math.random() << 0;
@@ -105,11 +105,9 @@ cc.Class({
 
   generateReel: function(rotate) {
     
-    var result = [];
-    
-    var reelContent = "";
-    for( var i=0; i<freq.length;i++ ) {
-      var fill = Math.round(100*freq[i]/totalLetters);
+    let reelContent = "";
+    for( let i=0; i<freq.length;i++ ) {
+      const fill = Math.round(100*freq[i]/totalLetters);
       reelContent += String.fromCharCode(65+i).repeat(fill);
     //  console.log(String.fromCharCode(65+i)+": "+fill)
     }
@@ -117,7 +115,7 @@ cc.Class({
     reelContent += "?".repeat(reelContent.length/10);
     //console.log("'"+reelContent+"'")
 
-    var result = shuffleWord(reelContent).substring(0,stopsCount).split("");
+    const result = shuffleWord(reelContent).substring(0,stopsCount).split("");
 
 /*    
     for (i = 0; i < rotate; i++) {
@@ -136,13 +134,13 @@ cc.Class({
   },
   
   populateReelWithLabels: function(reel, array) {
-    var result = [];
-    var y = -1440;
-    for (var i = 0; i <= array.length; i++) {
-      var node = new cc.Node();
+    let result = [];
+    let y = -1440;
+    for (let i = 0; i <= array.length; i++) {
+      let node = new cc.Node();
       node.parent = reel.node;
       node.setPosition(0, y);
-      var label = node.addComponent(cc.Label);
+      let label = node.addComponent(cc.Label);
       result.push(label);
       this.setStop(label, array[i]);
       y += 90;
@@ -199,7 +197,7 @@ cc.Class({
     
     let coordinates = [];
     let hits = [];
-    for(var i in rows) {
+    for(let i in rows) {
       const rolls = rows[i].trim().split(" ");
       for(let j in rolls ) {
         let roll = rolls[j];
@@ -317,8 +315,8 @@ cc.Class({
     }
     bullsAndBears = [];
     
-    for (i = 0; i < reelsCount; i++) {
-      for (var k = 0; k < values[i].length; k++) {
+    for (let i = 0; i < reelsCount; i++) {
+      for (let k = 0; k < values[i].length; k++) {
         this.setStop(labels[i][k], values[i][k]);
       }
     }
