@@ -8,7 +8,6 @@ let formatter = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
 });
 let freq = new Array(26).fill(0);
-let hits = [];
 let labels = [];
 const lineY = [-130,-40,50,140];
 const lineXStart = -266;
@@ -299,8 +298,8 @@ cc.Class({
   spin: function() {
     console.log("spin beginning");
     
-    if( hits.length ) {
-      hits = [];
+    if( outcome != undefined &&  outcome.hits.length ) {
+      outcome.hits = [];
       drawNode.clear();
       this.renderLines();
     }
