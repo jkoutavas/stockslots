@@ -1,5 +1,7 @@
+const ReelPhysics = require('ReelPhysics');
+const SoundFX = require('SoundFX');
+
 let betSize = 5.0;
-let bullsAndBears = [];
 let credits = 1000.0;
 let drawNode = new cc.DrawNode();
 let formatter = new Intl.NumberFormat('en-US', {
@@ -8,12 +10,10 @@ let formatter = new Intl.NumberFormat('en-US', {
   minimumFractionDigits: 2,
 });
 let freq = new Array(26).fill(0);
-let labels = [];
 const lineY = [-130,-40,50,140];
 const lineXStart = -266;
 const lineXEnd = 240;
 let outcome;
-let reelAnimsDone = 0;
 let reelsCount = 5;
 let rowsCount = 4;
 let stocks;
@@ -21,6 +21,29 @@ let stopsCount = 32;
 let symbols = [];
 let totalLetters = 0;
 let values = [];
+
+// Each reel is a ring of `stopsCount` label nodes over an endless strip. Strip
+// stop s sits at y = lineY[0] + tileHeight * s - position, so stop `base` is on
+// the bottom pay line when the reel is at rest. A label that scrolls off the
+// bottom (hidden behind the fg frame) is recycled to the top with the next
+// stop's symbol, which is how the strip never runs out and how the winning
+// symbols are placed exactly where the reel will stop.
+const tileHeight = 90;
+const ringSpan = tileHeight * stopsCount;
+const ringLow = lineY[0] - tileHeight * (stopsCount / 2);
+const fillerCount = stopsCount - rowsCount;   // values[r][0..27] are filler symbols
+let reelStates = [];
+let spriteFrames = {};
+let spinClock = 0;
+let spinPlan = null;
+
+function mod(n, m) { return ((n % m) + m) % m; }
+
+function isTypingTarget(target) {
+  if (!target) return false;
+  const tag = (target.tagName || '').toLowerCase();
+  return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable === true;
+}
 
 function shuffleWord (word){
     let shuffledWord = '';
@@ -139,57 +162,110 @@ cc.Class({
     }
   },
   
-  populateReelWithLabels: function(reel, array) {
-    let result = [];
-    let y = -1440;
-    for (let i = 0; i < array.length; i++) {
-      let node = new cc.Node();
+  // Build reel r's ring of labels. The reel node itself stays put; the labels move.
+  populateReel: function(reel, r) {
+    reel.node.y = 0;
+    const state = { node: reel.node, entries: [], base: 0, target: 0 };
+    reelStates[r] = state;
+    for (let k = 0; k < stopsCount; k++) {
+      const node = new cc.Node();
       node.parent = reel.node;
-      node.setPosition(0, y);
-      let label = node.addComponent(cc.Label);
-      result.push(label);
-      this.setStop(label, array[i]);
-      y += 90;
+      const label = node.addComponent(cc.Label);
+      const entry = { label: label, stop: k - stopsCount / 2 };
+      state.entries.push(entry);
+      this.setStop(label, this.symbolForStop(r, entry.stop));
     }
-    return result;
+    this.layoutReel(r, 0, 0);
+    this.showOnlyPayRows(r, true);
+  },
+
+  // At rest only the four pay-line rows are shown: the window is a little taller
+  // than four stops, so tall pictures just outside it would otherwise peek in.
+  showOnlyPayRows: function(r, onlyRows) {
+    const state = reelStates[r];
+    for (let k = 0; k < state.entries.length; k++) {
+      const row = state.entries[k].stop - state.base;
+      state.entries[k].label.node.active = !onlyRows || (row >= 0 && row < rowsCount);
+    }
+  },
+
+  // The symbol strip stop `stop` shows on reel r for the current spin: the
+  // outcome's four rows where the reel will land, filler everywhere else.
+  symbolForStop: function(r, stop) {
+    const state = reelStates[r];
+    const row = stop - state.target;
+    if (row >= 0 && row < rowsCount) {
+      return values[r][stopsCount - rowsCount + row];
+    }
+    return values[r][mod(stop, fillerCount)];
+  },
+
+  // Place reel r's labels for a strip offset (px past its resting stop).
+  layoutReel: function(r, offset, velocity) {
+    const state = reelStates[r];
+    const position = state.base * tileHeight + offset;
+    const stretch = 1 + 0.12 * Math.min(1, Math.abs(velocity) / ReelPhysics.DEFAULTS.cruiseSpeed);
+    for (let k = 0; k < state.entries.length; k++) {
+      const entry = state.entries[k];
+      let y = lineY[0] + tileHeight * entry.stop - position;
+      while (y < ringLow) {                 // fell off the bottom: recycle to the top
+        entry.stop += stopsCount;
+        y += ringSpan;
+        this.setStop(entry.label, this.symbolForStop(r, entry.stop));
+      }
+      while (y >= ringLow + ringSpan) {     // reverse motion (wind-up, bounce)
+        entry.stop -= stopsCount;
+        y -= ringSpan;
+        this.setStop(entry.label, this.symbolForStop(r, entry.stop));
+      }
+      entry.label.node.y = y;
+      entry.label.node.scaleY = stretch;
+    }
+  },
+
+  // Label currently showing pay-line row `row` (0 = bottom) on reel r.
+  rowLabel: function(r, row) {
+    const state = reelStates[r];
+    for (let k = 0; k < state.entries.length; k++) {
+      if (state.entries[k].stop === state.base + row) return state.entries[k].label;
+    }
+    return null;
+  },
+
+  symbolSprite: function(label) {
+    if (!label._symbolSprite) {
+      const node = new cc.Node();
+      node.parent = label.node;
+      label._symbolSprite = node.addComponent(cc.Sprite);
+    }
+    return label._symbolSprite;
+  },
+
+  spriteFrame: function(name) {
+    if (!spriteFrames[name]) {
+      const texture = cc.textureCache.addImage(cc.url.raw("resources/" + name + ".png"));
+      spriteFrames[name] = new cc.SpriteFrame(texture);
+    }
+    return spriteFrames[name];
   },
 
   setStop: function(label, value) {
-    // Clear any red win highlight left on this stop by the previous spin
-    // (wild and bull/bear stops used to keep it).
+    // Clear any red win highlight left on this stop by the previous spin.
     label.node.color = cc.Color.BLACK;
-    if( value == "?" ) {
+    if( value == "?" || value == " " ) {
+      // Wilds and bull/bear blanks are pictures, not letters.
       label.enabled = false;
-      
-      let node = new cc.Node();
-      node.parent = label.node;
-      let sprite = node.addComponent(cc.Sprite);
-      bullsAndBears.push(sprite);
-    
-      const url = cc.url.raw("resources/wild.png");
-      const texture = cc.textureCache.addImage(url);
-      sprite.spriteFrame = new cc.SpriteFrame(texture);
-      
-    }
-    else if( value != " ") {
+      const name = value == "?" ? "wild" : ((Math.floor(Math.random() * 2) == 0) ? "bull" : "bear");
+      const sprite = this.symbolSprite(label);
+      sprite.spriteFrame = this.spriteFrame(name);
+      sprite.node.active = true;
+    } else {
       label.string = value;
       label.enabled = true;
-      label.node.color = cc.Color.BLACK;
-    } else {
-      label.enabled = false;
-      
-      let node = new cc.Node();
-      node.parent = label.node;
-      let sprite = node.addComponent(cc.Sprite);
-      bullsAndBears.push(sprite);
-    
-      const name = (Math.floor(Math.random() * 2) == 0) ? "bull" : "bear";
-      const url = cc.url.raw("resources/"+name+".png");
-      const texture = cc.textureCache.addImage(url);
-      sprite.spriteFrame = new cc.SpriteFrame(texture);
+      if (label._symbolSprite) label._symbolSprite.node.active = false;
     }
   },
-  
+
   determineOutcome: function(values) {
 
     // grab the visibile rows
@@ -234,8 +310,11 @@ cc.Class({
   // use this for initialization
   onLoad: function() {
 
+    this.ready = false;
+    this.spinning = false;
     this.node._sgNode.addChild(drawNode);
     this.renderLines();
+    this.setupControls();
             
     const url = cc.url.raw( 'resources/companylist.json' );
     const that = this;
@@ -273,19 +352,117 @@ cc.Class({
       that.generateReels();
       const reels = [that.reel1, that.reel2, that.reel3, that.reel4, that.reel5];
       for (let i = 0; i < reelsCount; i++) {
-        labels.push(that.populateReelWithLabels(reels[i], values[i]));
-      
-        for (let k = rowsCount; k < values[i].length; k++) {
-          labels[i][k].enabled = false;
-        }
-      }      
+        that.populateReel(reels[i], i);
+      }
+      that.ready = true;
     });
   },
 
-  // called every frame, uncomment this function to activate update callback
-  // update: function (dt) {
+  // Spin button lock, keyboard shortcuts, audio unlock and the mute toggle.
+  setupControls: function() {
+    const that = this;
+    const buttonNode = cc.find('Canvas/machine/fg/button');
+    this.spinButton = buttonNode ? buttonNode.getComponent(cc.Button) : null;
 
-  // },
+    // Browsers only allow audio after a user gesture; unlock on the first one.
+    this._unlock = function() { SoundFX.unlock(); };
+    this._onKeyDown = function(e) {
+      if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
+      if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') {
+        e.preventDefault();                 // don't scroll the page
+        if (!e.repeat) that.spin();
+      } else if ((e.code === 'KeyM' || e.key === 'm' || e.key === 'M') && !e.repeat) {
+        SoundFX.toggleMuted();
+      }
+    };
+    ['pointerdown', 'mousedown', 'touchstart', 'keydown'].forEach(function(type) {
+      window.addEventListener(type, that._unlock, true);
+    });
+    window.addEventListener('keydown', this._onKeyDown, true);
+
+    // Small "Sound on/off" toggle under the version label.
+    const fg = cc.find('Canvas/machine/fg');
+    if (fg) {
+      const node = new cc.Node('muteToggle');
+      node.parent = fg;
+      node.setAnchorPoint(1, 0.5);
+      node.setPosition(292, 262);
+      node.color = cc.Color.WHITE;
+      node.opacity = 200;
+      const label = node.addComponent(cc.Label);
+      label.fontSize = 12;
+      label.lineHeight = 14;
+      label.horizontalAlign = cc.Label.HorizontalAlign.RIGHT;
+      const show = function(muted) { label.string = muted ? 'Sound off (M)' : 'Sound on (M)'; };
+      show(SoundFX.isMuted());
+      SoundFX.onMuteChange(show);
+      node.on(cc.Node.EventType.TOUCH_END, function() { SoundFX.unlock(); SoundFX.toggleMuted(); });
+      node.on(cc.Node.EventType.MOUSE_ENTER, function() {
+        node.opacity = 255;
+        if (cc.game.canvas) cc.game.canvas.style.cursor = 'pointer';
+      });
+      node.on(cc.Node.EventType.MOUSE_LEAVE, function() {
+        node.opacity = 200;
+        if (cc.game.canvas) cc.game.canvas.style.cursor = '';
+      });
+      this.muteLabel = label;
+    }
+  },
+
+  onDestroy: function() {
+    const that = this;
+    ['pointerdown', 'mousedown', 'touchstart', 'keydown'].forEach(function(type) {
+      window.removeEventListener(type, that._unlock, true);
+    });
+    window.removeEventListener('keydown', this._onKeyDown, true);
+  },
+
+  setSpinLocked: function(locked) {
+    this.spinning = locked;
+    if (this.spinButton) {
+      this.spinButton.interactable = !locked;
+      this.spinButton.node.opacity = locked ? 110 : 255;
+    }
+  },
+
+  // Drives the reels while a spin is running.
+  update: function(dt) {
+    if (!this.spinning || !spinPlan) return;
+    spinClock += dt;
+    let moving = 0;
+    for (let r = 0; r < reelsCount; r++) {
+      const state = reelStates[r];
+      const plan = spinPlan.plans[r];
+      if (state.done) continue;
+      if (spinClock >= plan.settleAt) {
+        // Rest exactly on the target stop: no cumulative drift, spin after spin.
+        state.base = state.target;
+        state.done = true;
+        if (!state.locked) { state.locked = true; SoundFX.reelStop(r); }
+        this.layoutReel(r, 0, 0);
+        this.showOnlyPayRows(r, true);
+        continue;
+      }
+      moving++;
+      const m = ReelPhysics.sample(plan, spinClock);
+      if (!state.locked && spinClock >= plan.lockAt) {
+        state.locked = true;                // the brake bites at the overshoot peak
+        SoundFX.reelStop(r);
+      }
+      const passed = Math.floor(m.offset / tileHeight);
+      if (passed !== state.lastPassed && m.phase !== 'settle') SoundFX.tick(r);
+      state.lastPassed = passed;
+      this.layoutReel(r, m.offset, m.velocity);
+    }
+    if (moving !== this.reelsMoving) {
+      this.reelsMoving = moving;
+      SoundFX.setSpinning(moving, reelsCount);
+    }
+    if (moving === 0) {
+      spinPlan = null;
+      this.onSpinCompleted();
+    }
+  },
     
   renderLines: function() {
     drawNode.setDrawColor(new cc.Color(0,0,0,20));
@@ -317,8 +494,16 @@ cc.Class({
   },
   
   spin: function() {
+    // One spin at a time: ignore the button, Space, or any other caller until
+    // every reel has settled.
+    if (!this.ready || this.spinning) {
+      return;
+    }
     console.log("spin beginning");
-    
+    this.setSpinLocked(true);
+    SoundFX.unlock();
+    SoundFX.spinStart();
+
     if( outcome != undefined &&  outcome.hits.length ) {
       outcome.hits = [];
       drawNode.clear();
@@ -330,14 +515,25 @@ cc.Class({
       outcome = this.determineOutcome(values);
      } while( outcome.hits.length > 3 );
 
-    for( let i=0; i<bullsAndBears.length; i++) {
-      bullsAndBears[i].node.removeFromParent(true);
-    }
-    bullsAndBears = [];
-    
-    for (let i = 0; i < reelsCount; i++) {
-      for (let k = 0; k < values[i].length; k++) {
-        this.setStop(labels[i][k], values[i][k]);
+    spinPlan = ReelPhysics.planSpin(reelsCount);
+    spinClock = 0;
+    this.reelsMoving = reelsCount;
+    for (let r = 0; r < reelsCount; r++) {
+      const state = reelStates[r];
+      state.target = state.base + spinPlan.plans[r].stops;
+      state.done = false;
+      state.locked = false;
+      state.lastPassed = 0;
+      this.showOnlyPayRows(r, false);
+      // Keep the symbols in view (the last result) and refill everything that
+      // is hidden behind the frame for this spin, outcome rows included.
+      for (let k = 0; k < state.entries.length; k++) {
+        const entry = state.entries[k];
+        if (entry.stop >= state.base - 1 && entry.stop <= state.base + rowsCount) {
+          entry.label.node.color = cc.Color.BLACK;
+        } else {
+          this.setStop(entry.label, this.symbolForStop(r, entry.stop));
+        }
       }
     }
 
@@ -345,39 +541,18 @@ cc.Class({
     this.creditsLabel.string = formatter.format(credits);
     this.tickerLabel.string = ""
     this.unschedule(this.tickerScroller);
-    
-    reelAnimsDone = 0;
-
-    let animCtrl = this.reel1.node.getComponent(cc.Animation);
-    animCtrl.play("Reel", .04);
-
-    animCtrl = this.reel2.node.getComponent(cc.Animation);
-    animCtrl.play("Reel", 0.03);
-
-    animCtrl = this.reel3.node.getComponent(cc.Animation);
-    animCtrl.play("Reel", 0.02);
-
-    animCtrl = this.reel4.node.getComponent(cc.Animation);
-    animCtrl.play("Reel", 0.01);
-
-    animCtrl = this.reel5.node.getComponent(cc.Animation);
-    animCtrl.play("Reel");
   },
 
-  onSpinCompleted: function(num) {
-    reelAnimsDone++;
-    if (reelAnimsDone == reelsCount) {
-//      console.log('onSpinCompleted: param1[%s]', num);
-
-      for (let i = 0; i < reelsCount; i++) {
-        for (let j = 0; j < values[i].length - rowsCount; j++) {
-          labels[i][j].enabled = false;
-        }
-      }
-      
+  // Called once every reel has settled on the outcome rows.
+  onSpinCompleted: function() {
+    if (!this.spinning) {
+      return;
+    }
+    {
       if( outcome.hits.length > 0 ) {
         console.log("hits="+outcome.hits.length);
         let results = "";
+        let won = 0;
         for(let i in outcome.hits ) {
           const stock = stocks[outcome.hits[i]];   // stocks[] lines up with symbols[]
           if( results.length ) {
@@ -389,11 +564,13 @@ cc.Class({
           const payout = parseFloat(stock.FIELD3);
           if (Number.isFinite(payout)) {
             credits += payout;
+            won += payout;
           }
         }
         this.creditsLabel.string = formatter.format(credits);       
          
         this.startTicker("Winner!  " + results);
+        SoundFX.win(SoundFX.tierFor(won, betSize));
                
         for(let i in outcome.coordinates) {
           const coord = outcome.coordinates[i];
@@ -402,9 +579,8 @@ cc.Class({
           this.lightLine(coord.row);
  
           // The winning word occupies reels start .. start+roll.length-1 on this row.
-          const index = stopsCount+coord.row-rowsCount;
           for( let reel = coord.start; reel < coord.start + coord.roll.length; reel++ ) {
-            labels[reel][index].node.color = cc.Color.RED;
+            this.rowLabel(reel, coord.row).node.color = cc.Color.RED;
           }
 /*        
         for(i in outcome.coordinates) {
@@ -432,7 +608,8 @@ cc.Class({
 */
         }
       }
-     } 
+    }
+    this.setSpinLocked(false);
   }
 
 });
