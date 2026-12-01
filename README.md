@@ -12,6 +12,8 @@ Stock Slots originated from a joke I was sharing with some fellow engineering fr
 
 You can try it out yourself here at <https://heynow.com/stockslots/>.
 
+**Controls:** click **Spin** or press **Space** to spin (the button is locked until every reel has settled). Press **M**, or click *Sound on/off* under the version number, to mute; the setting is remembered in your browser.
+
 
 ## The Repository
 
@@ -29,7 +31,7 @@ Source: <https://github.com/jkoutavas/stockslots>
 
 | Path | What's there |
 |---|---|
-| `CocosCreator/StockSlots/` | The Cocos Creator 1.5.2 project: `assets/Script/Machine.js` and `Reel.js` (game logic), `assets/StockSlots.fire` (scene), `assets/Reel.anim` (reel spin), `assets/Texture/` and `assets/resources/` (art + `companylist.json`) |
+| `CocosCreator/StockSlots/` | The Cocos Creator 1.5.2 project: `assets/Script/Machine.js` (game logic), `ReelPhysics.js` (reel motion), `SoundFX.js` (synthesized sound effects) and `Reel.js`, `assets/StockSlots.fire` (scene), `assets/Reel.anim` (the original 2017 reel animation, no longer played), `assets/Texture/` and `assets/resources/` (art + `companylist.json`) |
 | `artwork_source/` | Photoshop sources for the cabinet, bull, bear and wild symbols |
 | `web-runtime/` | The static Cocos Creator 1.5.2 web runtime (engine, page shell, built-in images) from the 2017 build |
 | `tools/devbuild.py` | Builds and serves the game without Cocos Creator |
@@ -61,10 +63,12 @@ python3 tools/devbuild.py --serve --port 8080
 
 **What you can change without Cocos Creator:**
 
-* Game logic: `CocosCreator/StockSlots/assets/Script/Machine.js` and `Reel.js`
+* Game logic: `CocosCreator/StockSlots/assets/Script/Machine.js`
+* Reel motion (wind-up, launch, cruise, staggered stops, overshoot and bounce): the timings at the top of `ReelPhysics.js`
+* Sound effects: `SoundFX.js`, all synthesized with the Web Audio API (no audio files)
 * Stock data: `CocosCreator/StockSlots/assets/resources/companylist.json` (a NASDAQ company list; `FIELD1` = symbol, `FIELD3` = last sale price, which is also the payout)
 * Art: replace the PNGs in `assets/Texture/` or `assets/resources/` (keep the same size, or update the sizes in the matching `.png.meta`)
-* Scene layout and the reel animation: `assets/StockSlots.fire` and `assets/Reel.anim` are plain JSON (node positions, colors, label text, and so on), so small edits work by hand
+* Scene layout: `assets/StockSlots.fire` is plain JSON (node positions, colors, label text, and so on), so small edits work by hand
 
 Adding new nodes, components or assets by hand also means writing their `.meta` files (each asset has a uuid).
 
