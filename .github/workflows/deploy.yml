@@ -7,7 +7,8 @@
 #      tarball attached; the Releases API creates tag vX.Y at that commit
 #      (GITHUB_TOKEN may not push a tag over new workflow-file history)
 #      Passing the current VERSION as `version` skips the bump and releases and
-#      deploys that version as-is (e.g. to finish a run that failed after the bump)
+#      deploys that version as-is (e.g. to finish a run that failed after the bump);
+#      if that version's release already exists, it is redeployed unchanged
 #   3. deploys that release to heynow.com via AWS SSM send-command: the server
 #      downloads the tarball from the release, verifies its checksum and syncs it
 #      into /var/www/heynow/stockslots/
@@ -77,6 +78,7 @@ jobs:
         id: version
         env:
           INPUT_VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           CURRENT_VERSION="$(tr -d '[:space:]' < VERSION)"
@@ -100,9 +102,26 @@ jobs:
             echo "::error::Unexpected version '$NEW_VERSION'"
             exit 1
           fi
+          RELEASE_NEEDED=true
           if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
-            echo "::error::Tag ${TAG} already exists. Pick another version."
-            exit 1
+            if [ "$BUMP_NEEDED" = "true" ]; then
+              echo "::error::Tag ${TAG} already exists. Pick another version."
+              exit 1
+            fi
+            # Redeploy mode: the current version is already tagged. Deploy its
+            # existing release (built from the tagged commit) instead of making one.
+            ASSETS="$(gh release view "${TAG}" --json assets --jq '.assets[].name' 2>/dev/null)" || {
+              echo "::error::Tag ${TAG} exists but has no GitHub Release. Create the release for ${TAG}, or pick another version."
+              exit 1
+            }
+            for asset in "stockslots-${TAG}.tar.gz" "stockslots-${TAG}.tar.gz.sha256"; do
+              if ! grep -qxF "$asset" <<<"$ASSETS"; then
+                echo "::error::Release ${TAG} is missing ${asset}; cannot redeploy it."
+                exit 1
+              fi
+            done
+            RELEASE_NEEDED=false
+            echo "Release ${TAG} already exists; redeploying it without creating a new release"
           fi
           if [ "$BUMP_NEEDED" = "false" ] && \
              ! grep -qF "\"${TAG}\"" CocosCreator/StockSlots/assets/StockSlots.fire; then
@@ -113,6 +132,7 @@ jobs:
             echo "new_version=${NEW_VERSION}"
             echo "tag=${TAG}"
             echo "bump_needed=${BUMP_NEEDED}"
+            echo "release_needed=${RELEASE_NEEDED}"
           } >> "$GITHUB_OUTPUT"
           git diff --stat
 
@@ -151,7 +171,7 @@ jobs:
           git push origin HEAD:master
 
       - name: Create GitHub Release
-        if: ${{ !inputs.dry_run }}
+        if: ${{ !inputs.dry_run && steps.version.outputs.release_needed == 'true' }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -197,8 +217,9 @@ jobs:
           PKG="stockslots-${TAG}.tar.gz"
 
           # Remote script (runs as root on the instance via AWS-RunShellScript)
+          # AWS-RunShellScript runs this with /bin/sh (dash on Ubuntu): keep it POSIX sh.
           read -r -d '' SCRIPT <<REMOTE || true
-          set -euo pipefail
+          set -eu
           WORK="\$(mktemp -d)"
           trap 'rm -rf "\$WORK"' EXIT
           cd "\$WORK"
