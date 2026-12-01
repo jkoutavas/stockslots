@@ -1,61 +1,104 @@
 ## Stock Slots
 
+_Last Updated on November 30, 2026_
+
 Try your luck at having our slot machine pick a stock quote for you!
 
 Stock Slots originated from a joke I was sharing with some fellow engineering friends on the subject of picking out stocks. Some claim its an art, some others, a science, and I claimed whimsically "It's all random." One thought led to another and the concept of Stock Slots was born.
 
-<screenshot>
-  
+![Stock Slots screenshot](docs/screenshot.png)
+
 ## Demo
 
-You can try it out yourself here at <>.
+You can try it out yourself here at <https://heynow.com/stockslots/>.
 
 
 ## The Repository
 
 I made the source code available to the public because it's fun to do. The vast majority of my work has been done for customers' closed source commercial products. Stock Slots is a chance to share something I've worked on.
 
-Stock Slots is written in JavaScript using Cocos Creator which is a real handy tool for building and deploying a web app of this size -- not quite a full game, moreso a toy, Stock Slots lended itself well to trying out Cocos Creator. Historically, I had done our iOS word puzzle app, Wordstro <> in Cocos and Objective C.
+Stock Slots is written in JavaScript using [Cocos Creator](https://www.cocos.com/en/creator) which is a real handy tool for building and deploying a web app of this size -- not quite a full game, moreso a toy, Stock Slots lended itself well to trying out Cocos Creator. Historically, I had done our iOS word puzzle app, [Wordstro](https://apps.apple.com/us/app/wordstro/id432801867) in Cocos and Objective C.
+
+Source: <https://github.com/jkoutavas/stockslots>
 
 * Version
 
 0.4 -- initial release to the public, we're strictly an alpha at this point
 
-* [Learn Markdown](https://bitbucket.org/tutorials/markdowndemo)
+### Repository layout
 
-### How do I get set up?
+| Path | What's there |
+|---|---|
+| `CocosCreator/StockSlots/` | The Cocos Creator 1.5.2 project: `assets/Script/Machine.js` and `Reel.js` (game logic), `assets/StockSlots.fire` (scene), `assets/Reel.anim` (reel spin), `assets/Texture/` and `assets/resources/` (art + `companylist.json`) |
+| `artwork_source/` | Photoshop sources for the cabinet, bull, bear and wild symbols |
+| `web-runtime/` | The static Cocos Creator 1.5.2 web runtime (engine, page shell, built-in images) from the 2017 build |
+| `tools/devbuild.py` | Builds and serves the game without Cocos Creator |
+| `build/web-desktop/` | Generated web build (git-ignored) |
 
-* Summary of set up
-* Configuration
-* Dependencies
+## Local Development
 
-You'll need to install the latest version of [Cocos Creator](http://cocos2d-x.org)
+You don't need Cocos Creator to run or work on Stock Slots.
 
-Clone this repo to your desktop and run `npm install` to install all the dependencies.
+**Prerequisites:** Python 3.7 or later. It's preinstalled on macOS (`python3 --version`); otherwise get it from <https://www.python.org/downloads/>. There's no `npm install` and nothing else to set up.
 
-* Database configuration
+**Build and run** (from the repo root):
 
-In this initial version of Stock Slots, Stock Data is "hard coded" into the app. Phase II of the app will have a GraphQL interface to a stock quote server.
+```sh
+python3 tools/devbuild.py --serve --open
+```
 
-* How to run tests
-* Deployment instructions
+This builds the game into `build/web-desktop/`, serves it at <http://localhost:8000/>, and opens your browser. While it's running it watches `CocosCreator/StockSlots/assets/` and rebuilds (in well under a second) whenever a file changes; just refresh the browser. Stop it with Ctrl-C.
+
+Other forms:
+
+```sh
+python3 tools/devbuild.py                 # build once into build/web-desktop/
+python3 tools/devbuild.py --serve         # build + serve + watch, don't open a browser
+python3 tools/devbuild.py --serve --port 8080
+```
+
+**What you can change without Cocos Creator:**
+
+* Game logic: `CocosCreator/StockSlots/assets/Script/Machine.js` and `Reel.js`
+* Stock data: `CocosCreator/StockSlots/assets/resources/companylist.json` (a NASDAQ company list; `FIELD1` = symbol, `FIELD3` = last sale price, which is also the payout)
+* Art: replace the PNGs in `assets/Texture/` or `assets/resources/` (keep the same size, or update the sizes in the matching `.png.meta`)
+* Scene layout and the reel animation: `assets/StockSlots.fire` and `assets/Reel.anim` are plain JSON (node positions, colors, label text, and so on), so small edits work by hand
+
+Adding new nodes, components or assets is easiest in the Cocos Creator editor, because every asset needs a `.meta` file with a uuid.
+
+To debug, use the browser's developer tools on <http://localhost:8000/>. The scripts appear, unminified, in `src/project.js`.
+
+**About Cocos Creator:** the project was made with Cocos Creator 1.5.2 (last opened in 1.6.1). Those 1.x editors are Intel-only 2017 apps, and on Apple Silicon they would have to run under Rosetta, unsupported. Cocos Creator 2.4.x runs natively on Apple Silicon ([download](https://www.cocos.com/en/creator-download)), but it can't open this project unchanged: `Machine.js` uses 1.x-only APIs (`_sgNode`, `cc.DrawNode`, `cc.textureCache`) that 2.0 removed. See the [v2.0 upgrade guide](https://docs.cocos.com/creator/2.4/manual/en/release-notes/upgrade-guide-v2.0.html). The [Cocos Creator 1.x manual](https://docs.cocos.com/creator/1.10/manual/en/) covers the original project format.
+
+### Stock data
+
+In this initial version of Stock Slots, Stock Data is "hard coded" into the app (`assets/resources/companylist.json`). Phase II of the app will have a GraphQL interface to a stock quote server.
+
+## Deployment
+
+The live game at <https://heynow.com/stockslots/> is a static web build served from `/var/www/heynow/stockslots/` on the heynow host. The rest of the heynow.com site lives separately, and this deploy touches only the `stockslots/` folder.
+
+```sh
+python3 tools/devbuild.py
+rsync -av --delete build/web-desktop/ heynow:/var/www/heynow/stockslots/
+```
+
+`heynow` is the SSH host alias for the server (`ssh heynow`). Use `rsync -avn --delete ...` first for a dry run, and check the result at <https://heynow.com/stockslots/>.
 
 
 ## Author
 
-* Repo owner or admin
+* Jay Koutavas, [Heynow Software](https://heynow.com/)
 
 
 ## Project Inspiration
 
-See [Wiki: Project Purpose][wiki-project-purpose]
-
-## Thanks
+See the introduction at the [top of this README](#stock-slots).
 
 ## Changelog
 
-See [changelog.md](changelog.md)
+See the [commit history](https://github.com/jkoutavas/stockslots/commits/master).
 
 ## License
 
-[MIT](LICENSE) © Jay Koutavas
+[MIT](https://opensource.org/license/mit) © Jay Koutavas
