@@ -88,14 +88,14 @@ Deploys go through the **Bump Version and Deploy** workflow (`.github/workflows/
 
 | Input | What it does |
 |---|---|
-| `version` | Explicit version to set, e.g. `1.0`. Leave blank to auto-bump (`0.4` → `0.5`). |
+| `version` | Version to release, e.g. `1.0`. Leave blank to auto-bump (`0.5` → `0.6`). Enter the current `VERSION` to release and deploy it as-is with no bump, e.g. to finish a run that failed after its bump commit. |
 | `dry_run` | Build and package only: skip the commit, tag, release and deploy. The package is attached to the run as an artifact. Dry runs may use any branch. |
 
 Each run asks Jay to approve the `production` environment, then:
 
 1. bumps the version with `tools/bump_version.py` and builds with `tools/devbuild.py`
 2. packages `build/web-desktop/` as `stockslots-vX.Y.tar.gz` plus a `.sha256` checksum
-3. commits `Bump version to vX.Y` to `master`, tags `vX.Y`, and publishes a GitHub Release with the package attached
+3. commits `Bump version to vX.Y` to `master` (skipped when releasing the current version) and publishes a GitHub Release with the package attached; the release creates the `vX.Y` tag at that commit
 4. deploys with AWS SSM `send-command`: the server downloads the release package, verifies its checksum, syncs it into `/var/www/heynow/stockslots/` (removing stale files), and sets `www-data` ownership with 755/644 permissions
 5. checks that <https://heynow.com/stockslots/> is up and serving the new version
 
