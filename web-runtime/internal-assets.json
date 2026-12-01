@@ -1,0 +1,193 @@
+{
+  "_comment": "Engine-internal (db://internal) assets used by the scene's Spin button and the (hidden) scroll view. Extracted from the 2017 Cocos Creator 1.5.2 web-desktop build of Stock Slots.",
+  "rawAssets": {
+    "617323dd-11f4-4dd3-8eec-0caf6b3b45b9": [
+      "image/default_scrollbar_vertical_bg.png",
+      0
+    ],
+    "71561142-4c83-4933-afca-cb7a17f67053": [
+      "image/default_btn_disabled.png",
+      0
+    ],
+    "b43ff3c2-02bb-4874-81f7-f2dea6970f18": [
+      "image/default_btn_pressed.png",
+      0
+    ],
+    "d6d3ca85-4681-47c1-b5dd-d036a9d39ea2": [
+      "image/default_scrollbar_vertical.png",
+      0
+    ],
+    "d81ec8ad-247c-4e62-aa3c-d35c4193c7af": [
+      "image/default_panel.png",
+      0
+    ],
+    "e851e89b-faa2-4484-bea6-5c01dd9f06e2": [
+      "image/default_btn_normal.png",
+      0
+    ]
+  },
+  "spriteFrames": {
+    "29158224-f8dd-4661-a796-1ffab537140e": {
+      "__type__": "cc.SpriteFrame",
+      "content": {
+        "name": "default_btn_disabled",
+        "texture": "71561142-4c83-4933-afca-cb7a17f67053",
+        "rect": [
+          0,
+          0,
+          40,
+          40
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "originalSize": [
+          40,
+          40
+        ],
+        "capInsets": [
+          15,
+          7,
+          15,
+          9
+        ]
+      }
+    },
+    "5c3bb932-6c3c-468f-88a9-c8c61d458641": {
+      "__type__": "cc.SpriteFrame",
+      "content": {
+        "name": "default_scrollbar_vertical",
+        "texture": "d6d3ca85-4681-47c1-b5dd-d036a9d39ea2",
+        "rect": [
+          2,
+          0,
+          11,
+          30
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "originalSize": [
+          15,
+          30
+        ],
+        "capInsets": [
+          0,
+          5,
+          0,
+          5
+        ]
+      }
+    },
+    "5fe5dcaa-b513-4dc5-a166-573627b3a159": {
+      "__type__": "cc.SpriteFrame",
+      "content": {
+        "name": "default_scrollbar_vertical_bg",
+        "texture": "617323dd-11f4-4dd3-8eec-0caf6b3b45b9",
+        "rect": [
+          0,
+          0,
+          15,
+          30
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "originalSize": [
+          15,
+          30
+        ],
+        "capInsets": [
+          0,
+          7,
+          0,
+          8
+        ]
+      }
+    },
+    "9bbda31e-ad49-43c9-aaf2-f7d9896bac69": {
+      "__type__": "cc.SpriteFrame",
+      "content": {
+        "name": "default_panel",
+        "texture": "d81ec8ad-247c-4e62-aa3c-d35c4193c7af",
+        "rect": [
+          0,
+          0,
+          20,
+          20
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "originalSize": [
+          20,
+          20
+        ],
+        "capInsets": [
+          4,
+          3,
+          4,
+          3
+        ]
+      }
+    },
+    "e9ec654c-97a2-4787-9325-e6a10375219a": {
+      "__type__": "cc.SpriteFrame",
+      "content": {
+        "name": "default_btn_pressed",
+        "texture": "b43ff3c2-02bb-4874-81f7-f2dea6970f18",
+        "rect": [
+          0,
+          0,
+          40,
+          40
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "originalSize": [
+          40,
+          40
+        ],
+        "capInsets": [
+          11,
+          11,
+          11,
+          7
+        ]
+      }
+    },
+    "f0048c10-f03e-4c97-b9d3-3506e1d58952": {
+      "__type__": "cc.SpriteFrame",
+      "content": {
+        "name": "default_btn_normal",
+        "texture": "e851e89b-faa2-4484-bea6-5c01dd9f06e2",
+        "rect": [
+          0,
+          0,
+          40,
+          40
+        ],
+        "offset": [
+          0,
+          0
+        ],
+        "originalSize": [
+          40,
+          40
+        ],
+        "capInsets": [
+          8,
+          11,
+          7,
+          9
+        ]
+      }
+    }
+  }
+}
