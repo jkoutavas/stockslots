@@ -88,7 +88,7 @@ Deploys go through the **Bump Version and Deploy** workflow (`.github/workflows/
 
 | Input | What it does |
 |---|---|
-| `version` | Version to release, e.g. `1.0`. Leave blank to auto-bump (`0.5` → `0.6`). Enter the current `VERSION` to release and deploy it as-is with no bump, e.g. to finish a run that failed after its bump commit. |
+| `version` | Version to release, e.g. `1.0`. Leave blank to auto-bump (`0.5` → `0.6`). Enter the current `VERSION` to release and deploy it as-is with no bump, e.g. to finish a run that failed after its bump commit. If that version already has a GitHub Release, the existing release is redeployed unchanged. |
 | `dry_run` | Build and package only: skip the commit, tag, release and deploy. The package is attached to the run as an artifact. Dry runs may use any branch. |
 
 Each run asks Jay to approve the `production` environment, then:
