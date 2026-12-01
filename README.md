@@ -33,6 +33,7 @@ Source: <https://github.com/jkoutavas/stockslots>
 | `artwork_source/` | Photoshop sources for the cabinet, bull, bear and wild symbols |
 | `web-runtime/` | The static Cocos Creator 1.5.2 web runtime (engine, page shell, built-in images) from the 2017 build |
 | `tools/devbuild.py` | Builds and serves the game without Cocos Creator |
+| `tools/bump_version.py`, `VERSION` | The game's version number and the script that bumps it |
 | `build/web-desktop/` | Generated web build (git-ignored) |
 
 ## Local Development
@@ -64,11 +65,11 @@ python3 tools/devbuild.py --serve --port 8080
 * Art: replace the PNGs in `assets/Texture/` or `assets/resources/` (keep the same size, or update the sizes in the matching `.png.meta`)
 * Scene layout and the reel animation: `assets/StockSlots.fire` and `assets/Reel.anim` are plain JSON (node positions, colors, label text, and so on), so small edits work by hand
 
-Adding new nodes, components or assets is easiest in the Cocos Creator editor, because every asset needs a `.meta` file with a uuid.
+Adding new nodes, components or assets by hand also means writing their `.meta` files (each asset has a uuid).
 
 To debug, use the browser's developer tools on <http://localhost:8000/>. The scripts appear, unminified, in `src/project.js`.
 
-**About Cocos Creator:** the project was made with Cocos Creator 1.5.2 (last opened in 1.6.1). Those 1.x editors are Intel-only 2017 apps, and on Apple Silicon they would have to run under Rosetta, unsupported. Cocos Creator 2.4.x runs natively on Apple Silicon ([download](https://www.cocos.com/en/creator-download)), but it can't open this project unchanged: `Machine.js` uses 1.x-only APIs (`_sgNode`, `cc.DrawNode`, `cc.textureCache`) that 2.0 removed. See the [v2.0 upgrade guide](https://docs.cocos.com/creator/2.4/manual/en/release-notes/upgrade-guide-v2.0.html). The [Cocos Creator 1.x manual](https://docs.cocos.com/creator/1.10/manual/en/) covers the original project format.
+Stock Slots was originally built in 2017 with Cocos Creator 1.5.2, which is why the project lives in `CocosCreator/` with `.fire` and `.meta` files; `web-runtime/` bundles that version's web engine, so no editor is needed.
 
 ### Stock data
 
@@ -80,10 +81,21 @@ The live game at <https://heynow.com/stockslots/> is a static web build served f
 
 ```sh
 python3 tools/devbuild.py
-rsync -av --delete build/web-desktop/ heynow:/var/www/heynow/stockslots/
+rsync -avz --delete --exclude '.DS_Store' --rsync-path="sudo -u www-data rsync" \
+  build/web-desktop/ heynow:/var/www/heynow/stockslots/
 ```
 
-`heynow` is the SSH host alias for the server (`ssh heynow`). Use `rsync -avn --delete ...` first for a dry run, and check the result at <https://heynow.com/stockslots/>.
+`heynow` is the SSH host alias for the server (`ssh heynow`). The `--rsync-path` runs the server side of rsync as `www-data` so the files keep the web server's ownership, the same as the heynow_websites deploy scripts. Add `-n` for a dry run first, and check the result at <https://heynow.com/stockslots/>.
+
+### Versioning
+
+The version lives in `VERSION` and is shown in-game by the `versionLabel` in `StockSlots.fire`. To bump it:
+
+```sh
+python3 tools/bump_version.py             # 0.4 -> 0.5 (VERSION, the in-game label, this README)
+python3 tools/bump_version.py --version 1.0
+python3 tools/bump_version.py --dry-run   # show what would change
+```
 
 
 ## Author
