@@ -1,0 +1,259 @@
+# Bump Version and Deploy
+#
+# Jay-only, manually-run workflow that:
+#   1. bumps the version (tools/bump_version.py), builds the game (tools/devbuild.py)
+#      and packages build/web-desktop/ as stockslots-vX.Y.tar.gz (+ .sha256)
+#   2. commits the bump to master, tags it vX.Y and publishes a GitHub Release
+#      with the tarball attached
+#   3. deploys that release to heynow.com via AWS SSM send-command: the server
+#      downloads the tarball from the release, verifies its checksum and syncs it
+#      into /var/www/heynow/stockslots/
+#
+# Guard rails: runs only in jkoutavas/stockslots, only when Jay starts it, only
+# from master (except dry runs), one deploy at a time, and through the protected
+# "production" environment (Jay must approve; it holds AWS_DEPLOY_ROLE_ARN).
+# User inputs reach shell steps only through env: variables, never via ${{ }}.
+
+name: Bump Version and Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Explicit version to set, e.g. 1.0; leave blank to auto-bump"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Build and package only—skip commit, tag, release, and deploy"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: write   # push the version bump + tag, create the release
+  id-token: write   # OIDC token for aws-actions/configure-aws-credentials
+
+env:
+  AWS_REGION: us-east-1
+  INSTANCE_ID: i-0f8a2a73c97b964cd
+  DEPLOY_DIR: /var/www/heynow/stockslots
+  SITE_URL: https://heynow.com/stockslots/
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    if: github.repository == 'jkoutavas/stockslots' && github.actor == 'jkoutavas' && github.triggering_actor == 'jkoutavas'
+    environment: production
+    timeout-minutes: 20
+
+    steps:
+      - name: Require master for real deploys
+        env:
+          REF: ${{ github.ref }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" != "true" ] && [ "$REF" != "refs/heads/master" ]; then
+            echo "::error::Real deploys run only from master (this run is on $REF). Use dry_run to test other branches."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Bump version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ -n "$INPUT_VERSION" ]; then
+            args+=(--version "$INPUT_VERSION")
+          fi
+          # Apply the bump in the runner's checkout (dry runs too, so the package
+          # shows the would-be version); only non-dry runs commit it below.
+          python3 tools/bump_version.py "${args[@]}"
+          NEW_VERSION="$(cat VERSION)"
+          TAG="v${NEW_VERSION}"
+          if ! [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "::error::Unexpected version '$NEW_VERSION'"
+            exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+            echo "::error::Tag ${TAG} already exists. Pick another version."
+            exit 1
+          fi
+          echo "new_version=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          git diff --stat
+
+      - name: Build
+        run: python3 tools/devbuild.py
+
+      - name: Package
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          tar --exclude='.DS_Store' --owner=0 --group=0 --sort=name \
+            -czf "dist/stockslots-${TAG}.tar.gz" -C build/web-desktop .
+          (cd dist && sha256sum "stockslots-${TAG}.tar.gz" > "stockslots-${TAG}.tar.gz.sha256")
+          cat "dist/stockslots-${TAG}.tar.gz.sha256"
+          tar -tzf "dist/stockslots-${TAG}.tar.gz" | sort | head -40
+
+      - name: Upload package (dry run)
+        if: ${{ inputs.dry_run }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: stockslots-${{ steps.version.outputs.tag }}
+          path: dist/
+
+      - name: Commit, tag and push the version bump
+        if: ${{ !inputs.dry_run }}
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VERSION README.md CocosCreator/StockSlots/assets/StockSlots.fire
+          git commit -m "Bump version to ${TAG}"
+          git tag -a "${TAG}" -m "Stock Slots ${TAG}"
+          git push origin HEAD:master
+          git push origin "${TAG}"
+
+      - name: Create GitHub Release
+        if: ${{ !inputs.dry_run }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release create "${TAG}" \
+            "dist/stockslots-${TAG}.tar.gz" \
+            "dist/stockslots-${TAG}.tar.gz.sha256" \
+            --title "Stock Slots ${TAG}" \
+            --generate-notes
+
+      - name: Configure AWS credentials
+        if: ${{ !inputs.dry_run }}
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Deploy to heynow.com via SSM
+        if: ${{ !inputs.dry_run }}
+        id: ssm
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # TAG is interpolated into the remote script, so it must be exactly vX.Y[.Z...]
+          if ! [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)+$ ]]; then
+            echo "::error::Refusing to deploy unexpected tag '$TAG'"
+            exit 1
+          fi
+          BASE="https://github.com/${REPO}/releases/download/${TAG}"
+          PKG="stockslots-${TAG}.tar.gz"
+
+          # Remote script (runs as root on the instance via AWS-RunShellScript)
+          read -r -d '' SCRIPT <<REMOTE || true
+          set -euo pipefail
+          WORK="\$(mktemp -d)"
+          trap 'rm -rf "\$WORK"' EXIT
+          cd "\$WORK"
+          curl -fsSL --retry 3 -o "${PKG}" "${BASE}/${PKG}"
+          curl -fsSL --retry 3 -o "${PKG}.sha256" "${BASE}/${PKG}.sha256"
+          sha256sum -c "${PKG}.sha256"
+          mkdir stage
+          tar -xzf "${PKG}" -C stage
+          test -f stage/index.html
+          mkdir -p "${DEPLOY_DIR}"
+          rsync -a --delete stage/ "${DEPLOY_DIR}/"
+          chown -R www-data:www-data "${DEPLOY_DIR}"
+          find "${DEPLOY_DIR}" -type d -exec chmod 755 {} +
+          find "${DEPLOY_DIR}" -type f -exec chmod 644 {} +
+          echo "Deployed Stock Slots ${TAG} to ${DEPLOY_DIR}"
+          REMOTE
+
+          PARAMS="$(jq -n --arg script "$SCRIPT" '{commands: [$script], executionTimeout: ["600"]}')"
+          COMMAND_ID="$(aws ssm send-command \
+            --instance-ids "${INSTANCE_ID}" \
+            --document-name "AWS-RunShellScript" \
+            --comment "Deploy Stock Slots ${TAG}" \
+            --parameters "$PARAMS" \
+            --query 'Command.CommandId' --output text)"
+          echo "SSM command: ${COMMAND_ID}"
+
+          STATUS="Pending"
+          for _ in $(seq 1 120); do
+            sleep 5
+            STATUS="$(aws ssm get-command-invocation \
+              --command-id "${COMMAND_ID}" --instance-id "${INSTANCE_ID}" \
+              --query 'Status' --output text 2>/dev/null || echo Pending)"
+            echo "status: ${STATUS}"
+            case "$STATUS" in
+              Success|Failed|Cancelled|TimedOut) break ;;
+            esac
+          done
+
+          echo "----- remote stdout -----"
+          aws ssm get-command-invocation --command-id "${COMMAND_ID}" --instance-id "${INSTANCE_ID}" \
+            --query 'StandardOutputContent' --output text || true
+          echo "----- remote stderr -----"
+          aws ssm get-command-invocation --command-id "${COMMAND_ID}" --instance-id "${INSTANCE_ID}" \
+            --query 'StandardErrorContent' --output text || true
+
+          if [ "$STATUS" != "Success" ]; then
+            echo "::error::SSM deploy finished with status ${STATUS}"
+            exit 1
+          fi
+
+      - name: Smoke test heynow.com/stockslots
+        if: ${{ !inputs.dry_run }}
+        env:
+          NEW_VERSION: ${{ steps.version.outputs.new_version }}
+        run: |
+          set -euo pipefail
+          curl -fsSI "${SITE_URL}" | head -1
+          curl -fsS "${SITE_URL}index.html" | grep -q 'GameCanvas'
+          curl -fsS "${SITE_URL}src/settings.js" | grep -q '_CCSettings'
+          # The in-game version label lives in the packed scene; it should show the new version.
+          for _ in 1 2 3 4 5 6; do
+            if curl -fsS "${SITE_URL}res/import/02/0218680ef.json" | grep -q "\"v${NEW_VERSION}\""; then
+              echo "heynow.com/stockslots is serving v${NEW_VERSION}"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::heynow.com/stockslots did not serve v${NEW_VERSION} after deploy"
+          exit 1
+
+      - name: Summary
+        if: always()
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          {
+            echo "### Stock Slots ${TAG:-(no version)}"
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "Dry run: built and packaged only (see the artifact). Nothing was committed, tagged, released or deployed."
+            else
+              echo "Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}"
+              echo "Live: ${SITE_URL}"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

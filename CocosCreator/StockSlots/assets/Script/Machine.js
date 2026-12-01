@@ -34,11 +34,18 @@ function shuffleWord (word){
     return shuffledWord;
 }
 
-Array.prototype.find = function(regex) {
-  const arr = this;
-  const matches = arr.filter( function(e) { return regex.test(e); } );
-  return matches.map(function(e) { return arr.indexOf(e); } );
-};
+// Returns the indices of every entry in `list` that matches `regex`.
+// (This used to be a global Array.prototype.find override, which clobbered the
+// built-in Array#find for the whole page, engine included.)
+function findMatchingIndices(list, regex) {
+  const indices = [];
+  for (let i = 0; i < list.length; i++) {
+    if (regex.test(list[i])) {
+      indices.push(i);
+    }
+  }
+  return indices;
+}
 
 cc.Class({
   extends: cc.Component,
@@ -117,7 +124,7 @@ cc.Class({
     const result = shuffleWord(reelContent).substring(0,stopsCount).split("");
 
 /*    
-    for (i = 0; i < rotate; i++) {
+    for (let i = 0; i < rotate; i++) {
       result.unshift(result.pop());
     }
 */  
@@ -126,7 +133,7 @@ cc.Class({
 
   generateReels: function() {
     values = [];
-    for (i = 0; i < reelsCount; i++) {
+    for (let i = 0; i < reelsCount; i++) {
       values.push(this.generateReel(i));
 //      console.log("values "+i+": "+values[i]);
     }
@@ -135,7 +142,7 @@ cc.Class({
   populateReelWithLabels: function(reel, array) {
     let result = [];
     let y = -1440;
-    for (let i = 0; i <= array.length; i++) {
+    for (let i = 0; i < array.length; i++) {
       let node = new cc.Node();
       node.parent = reel.node;
       node.setPosition(0, y);
@@ -148,6 +155,9 @@ cc.Class({
   },
 
   setStop: function(label, value) {
+    // Clear any red win highlight left on this stop by the previous spin
+    // (wild and bull/bear stops used to keep it).
+    label.node.color = cc.Color.BLACK;
     if( value == "?" ) {
       label.enabled = false;
       
@@ -196,19 +206,23 @@ cc.Class({
     
     let coordinates = [];
     let hits = [];
-    for(let i in rows) {
-      const rolls = rows[i].trim().split(" ");
-      for(let j in rolls ) {
-        let roll = rolls[j];
+    for(let i = 0; i < rows.length; i++) {
+      // Words are runs of letters/wilds between bull/bear blanks. Keep each run's
+      // starting reel so the win highlight can color exactly those stops.
+      const runs = /[^ ]+/g;
+      let match;
+      while( (match = runs.exec(rows[i])) !== null ) {
+        let roll = match[0];
+        const start = match.index;
         if( roll.length < 2 ) {
           continue;
         }
-        let finds = symbols.find(new RegExp('^'+roll.replace(/\?/g, ".?")+'$'));
+        let finds = findMatchingIndices(symbols, new RegExp('^'+roll.replace(/\?/g, ".?")+'$'));
         for( let f in finds) {
           let sym = symbols[finds[f]];
           if( sym.length == roll.length ) {
              hits.push(finds[f]);
-             coordinates.push({'row':i,'roll':roll})
+             coordinates.push({'row':i,'roll':roll,'start':start})
           }
         }
       }
@@ -229,9 +243,16 @@ cc.Class({
     {
 //      console.log( 'load['+ url +'], err['+err+'] result: ' + JSON.stringify( res ) );
 
-      stocks = res;
-      for (i=1; i<res.length; i++) {
-        symbols.push(stocks[i].FIELD1.trim());
+      // Row 0 is the CSV header. Keep only A-Z symbols with a real, positive
+      // LastSale price: about 30 rows say "n/a", which used to turn credits into $NaN.
+      stocks = [];
+      for (let i=1; i<res.length; i++) {
+        const symbol = String(res[i].FIELD1).trim();
+        const price = parseFloat(res[i].FIELD3);
+        if (/^[A-Z]+$/.test(symbol) && Number.isFinite(price) && price > 0) {
+          stocks.push(res[i]);
+          symbols.push(symbol);
+        }
       }
 //      console.log(symbols)
       
@@ -309,7 +330,7 @@ cc.Class({
       outcome = this.determineOutcome(values);
      } while( outcome.hits.length > 3 );
 
-    for( i=0; i<bullsAndBears.length; i++) {
+    for( let i=0; i<bullsAndBears.length; i++) {
       bullsAndBears[i].node.removeFromParent(true);
     }
     bullsAndBears = [];
@@ -358,14 +379,17 @@ cc.Class({
         console.log("hits="+outcome.hits.length);
         let results = "";
         for(let i in outcome.hits ) {
-          const stock = stocks[outcome.hits[i]+1];
+          const stock = stocks[outcome.hits[i]];   // stocks[] lines up with symbols[]
           if( results.length ) {
             results += "   "
           }
           const result = stock.FIELD1 + ": " + formatter.format(stock.FIELD3);
           console.log(result);
           results += result;
-          credits += parseFloat(stock.FIELD3);
+          const payout = parseFloat(stock.FIELD3);
+          if (Number.isFinite(payout)) {
+            credits += payout;
+          }
         }
         this.creditsLabel.string = formatter.format(credits);       
          
@@ -377,17 +401,11 @@ cc.Class({
  
           this.lightLine(coord.row);
  
-          const index = stopsCount+parseInt(coord.row)-rowsCount;
-          let reel = 0;
-          let char = 0;
-          while( reel < reelsCount ) {
-            if( values[reel][index] == coord.roll[char] ) {
-//              console.log( values[reel][index]+" matches "+coord.roll[char]);
-              labels[reel][index].node.color = cc.Color.RED;
-              char++;
-            }
-            reel++;
-          };
+          // The winning word occupies reels start .. start+roll.length-1 on this row.
+          const index = stopsCount+coord.row-rowsCount;
+          for( let reel = coord.start; reel < coord.start + coord.roll.length; reel++ ) {
+            labels[reel][index].node.color = cc.Color.RED;
+          }
 /*        
         for(i in outcome.coordinates) {
           const coord = outcome.coordinates[i];
