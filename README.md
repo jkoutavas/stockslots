@@ -34,6 +34,7 @@ Source: <https://github.com/jkoutavas/stockslots>
 | `web-runtime/` | The static Cocos Creator 1.5.2 web runtime (engine, page shell, built-in images) from the 2017 build |
 | `tools/devbuild.py` | Builds and serves the game without Cocos Creator |
 | `tools/bump_version.py`, `VERSION` | The game's version number and the script that bumps it |
+| `.github/workflows/deploy.yml` | The Bump Version and Deploy GitHub Action |
 | `build/web-desktop/` | Generated web build (git-ignored) |
 
 ## Local Development
@@ -77,7 +78,33 @@ In this initial version of Stock Slots, Stock Data is "hard coded" into the app 
 
 ## Deployment
 
-The live game at <https://heynow.com/stockslots/> is a static web build served from `/var/www/heynow/stockslots/` on the heynow host. The rest of the heynow.com site lives separately, and this deploy touches only the `stockslots/` folder.
+The live game at <https://heynow.com/stockslots/> is a static web build served from `/var/www/heynow/stockslots/` on the heynow host. The rest of the heynow.com site lives separately, and a deploy touches only the `stockslots/` folder.
+
+### Bump Version and Deploy (GitHub Action)
+
+Deploys go through the **Bump Version and Deploy** workflow (`.github/workflows/deploy.yml`), which only Jay (`jkoutavas`) can run, from `master`:
+
+**Actions → Bump Version and Deploy → Run workflow**
+
+| Input | What it does |
+|---|---|
+| `version` | Explicit version to set, e.g. `1.0`. Leave blank to auto-bump (`0.4` → `0.5`). |
+| `dry_run` | Build and package only: skip the commit, tag, release and deploy. The package is attached to the run as an artifact. Dry runs may use any branch. |
+
+Each run asks Jay to approve the `production` environment, then:
+
+1. bumps the version with `tools/bump_version.py` and builds with `tools/devbuild.py`
+2. packages `build/web-desktop/` as `stockslots-vX.Y.tar.gz` plus a `.sha256` checksum
+3. commits `Bump version to vX.Y` to `master`, tags `vX.Y`, and publishes a GitHub Release with the package attached
+4. deploys with AWS SSM `send-command`: the server downloads the release package, verifies its checksum, syncs it into `/var/www/heynow/stockslots/` (removing stale files), and sets `www-data` ownership with 755/644 permissions
+5. checks that <https://heynow.com/stockslots/> is up and serving the new version
+
+**One-time setup** (in this repo on GitHub):
+
+1. **Settings → Environments → New environment** named `production`. Under *Deployment protection rules*, turn on **Required reviewers**, add `jkoutavas`, and save. Leave *Deployment branches and tags* at **No restriction**: the workflow itself refuses real deploys from any branch but `master`, and this keeps dry runs from other branches working.
+2. In the `production` environment, **Add environment secret** `AWS_DEPLOY_ROLE_ARN` set to the ARN of the GitHub OIDC deploy role from the heynow-environment Terraform.
+
+### Manual deploy (fallback)
 
 ```sh
 python3 tools/devbuild.py
@@ -85,7 +112,7 @@ rsync -avz --delete --exclude '.DS_Store' --rsync-path="sudo -u www-data rsync" 
   build/web-desktop/ heynow:/var/www/heynow/stockslots/
 ```
 
-`heynow` is the SSH host alias for the server (`ssh heynow`). The `--rsync-path` runs the server side of rsync as `www-data` so the files keep the web server's ownership, the same as the heynow_websites deploy scripts. Add `-n` for a dry run first, and check the result at <https://heynow.com/stockslots/>.
+`heynow` is the SSH host alias for the server (`ssh heynow`). The `--rsync-path` runs the server side of rsync as `www-data` so the files keep the web server's ownership, the same as the heynow_websites deploy scripts. Add `-n` for a dry run first, and check the result at <https://heynow.com/stockslots/>. A manual deploy doesn't bump the version; run `tools/bump_version.py` and commit first if you want one.
 
 ### Versioning
 
