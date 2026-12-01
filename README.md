@@ -12,7 +12,22 @@ Stock Slots originated from a joke I was sharing with some fellow engineering fr
 
 You can try it out yourself here at <https://heynow.com/stockslots/>.
 
-**Controls:** click **Spin** or press **Space** to spin (the button is locked until every reel has settled). Press **M**, or click *Sound on/off* under the version number, to mute; the setting is remembered in your browser.
+**Controls:** click **Spin** or press **Space** to spin (the button is locked until every reel has settled). Press **M**, or click *Sound on/off* under the version number, to mute; the setting is remembered in your browser. Hover over (or tap) a tile after a spin to see the company behind a winning ticker, or what a Wild, Bull or Bear does.
+
+### How to play
+
+You start with $10,000 and each spin costs $100. The reels show 4 rows of 5 tiles, and every row is a pay line.
+
+* **Tickers:** a run of 2 to 5 touching tiles on a line that spells a stock ticker wins **one share** of that company at its listed price. The result shows the company, for example `AAPL (Apple) $354.00`. Blanks and Bears break a run, and a run that fits several tickers (thanks to wilds) pays the best one.
+* **Wild** (the *?* tile): stands in for any letter. A run needs at least one real letter.
+* **Bull:** a wild that also **doubles** the ticker it's part of (×2 for 1 Bull, ×4 for 2, and so on).
+* **Bear:** not a wild. It breaks runs, and each Bear on a line **halves** every ticker won on that line. Bulls and Bears cancel one for one: a word with 1 Bull on a line with 1 Bear pays ×1.
+* **Bull Run!** 3 or more Bulls on one line pays a bonus of 10 / 25 / 100 bets (3 / 4 / 5 Bulls), whether or not they spell anything.
+* **Bear Market!** 3 or more Bears on one line crash it: its tickers pay nothing and the line costs one more bet ($100).
+
+Put simply, a word pays `price × 2^(Bulls in the word − Bears on its line)`. Each Bull and Bear has its own sound when it lands, and a win that a Bull boosted or a Bear dragged down gets an extra cue (a fanfare for a Bull Run, a crash for a Bear Market). Mute (M) silences them all.
+
+**Balance**, from `node tools/simulate.js` (10,000 spins with the game's own rules): about 1 in 4 spins wins, the game returns about 93-100% of what you bet depending on the run (a typical win is $245, the top 10% are $870 or more), a Bull Run comes about every 550 spins and a Bear Market about every 200. Of 1,000 simulated players who make 200 spins, about 42% finish ahead and fewer than 1% go broke.
 
 
 ## The Repository
@@ -31,10 +46,12 @@ Source: <https://github.com/jkoutavas/stockslots>
 
 | Path | What's there |
 |---|---|
-| `CocosCreator/StockSlots/` | The Cocos Creator 1.5.2 project: `assets/Script/Machine.js` (game logic), `ReelPhysics.js` (reel motion), `SoundFX.js` (synthesized sound effects) and `Reel.js`, `assets/StockSlots.fire` (scene), `assets/Reel.anim` (the original 2017 reel animation, no longer played), `assets/Texture/` and `assets/resources/` (art + `companylist.json`) |
+| `CocosCreator/StockSlots/` | The Cocos Creator 1.5.2 project: `assets/Script/Machine.js` (the machine: reels, display, highlights, hover info), `GameRules.js` (pay rules, Bulls and Bears, reel strip mix), `ReelPhysics.js` (reel motion), `SoundFX.js` (synthesized sound effects) and `Reel.js`, `assets/StockSlots.fire` (scene), `assets/Reel.anim` (the original 2017 reel animation, no longer played), `assets/Texture/` and `assets/resources/` (art + `companylist.json`) |
 | `artwork_source/` | Photoshop sources for the cabinet, bull, bear and wild symbols |
 | `web-runtime/` | The static Cocos Creator 1.5.2 web runtime (engine, page shell, built-in images) from the 2017 build |
 | `tools/devbuild.py` | Builds and serves the game without Cocos Creator |
+| `tools/refresh_companylist.py` | Refreshes the stock prices in `companylist.json` |
+| `tools/simulate.js` | Plays thousands of spins with the game's rules to check its balance |
 | `tools/bump_version.py`, `VERSION` | The game's version number and the script that bumps it |
 | `.github/workflows/deploy.yml` | The Bump Version and Deploy GitHub Action |
 | `build/web-desktop/` | Generated web build (git-ignored) |
@@ -64,9 +81,10 @@ python3 tools/devbuild.py --serve --port 8080
 **What you can change without Cocos Creator:**
 
 * Game logic: `CocosCreator/StockSlots/assets/Script/Machine.js`
+* Pay rules, Bull/Bear bonuses, bet, bankroll and the reel strip mix: `GameRules.js` (run `node tools/simulate.js` after changing them; Node.js only, no installs)
 * Reel motion (wind-up, launch, cruise, staggered stops, overshoot and bounce): the timings at the top of `ReelPhysics.js`
 * Sound effects: `SoundFX.js`, all synthesized with the Web Audio API (no audio files)
-* Stock data: `CocosCreator/StockSlots/assets/resources/companylist.json` (a NASDAQ company list; `FIELD1` = symbol, `FIELD3` = last sale price, which is also the payout)
+* Stock data: `CocosCreator/StockSlots/assets/resources/companylist.json` (see [Stock data](#stock-data))
 * Art: replace the PNGs in `assets/Texture/` or `assets/resources/` (keep the same size, or update the sizes in the matching `.png.meta`)
 * Scene layout: `assets/StockSlots.fire` is plain JSON (node positions, colors, label text, and so on), so small edits work by hand
 
@@ -78,7 +96,27 @@ Stock Slots was originally built in 2017 with Cocos Creator 1.5.2, which is why 
 
 ### Stock data
 
-In this initial version of Stock Slots, Stock Data is "hard coded" into the app (`assets/resources/companylist.json`). Phase II of the app will have a GraphQL interface to a stock quote server.
+Stock data is still "hard coded" into the app, in `assets/resources/companylist.json`. Phase II of the app will have a GraphQL interface to a stock quote server.
+
+The list holds about 280 well-known US-listed companies across tech, finance, consumer, health care, energy, industrials and more. Each entry has a 2-5 letter ticker (the tiles), a short display name, a sector, and the last price, which is also the payout:
+
+```json
+{"asOf": "2026-12-01", "source": "...", "companies": [
+{"symbol": "AAPL", "name": "Apple", "sector": "Technology", "price": 354.0},
+...
+]}
+```
+
+To refresh the prices (Python 3, no installs; it uses Yahoo Finance's public chart data):
+
+```sh
+python3 tools/refresh_companylist.py            # update prices in place
+python3 tools/refresh_companylist.py --dry-run  # just show what would change
+```
+
+The script drops tickers that no longer trade, have gone quiet for more than 10 days, or cost more than $1,000 a share (they'd overpay against the $100 bet). To change which companies are in play, edit the list (or pass `--seed list.tsv` with `SYMBOL<tab>Name<tab>Sector` lines) and run it again; then run `node tools/simulate.js` to check the balance still feels right. 1-letter tickers aren't used, since a ticker needs at least 2 tiles.
+
+The 2017 list was that year's NASDAQ company list: over 3,000 mostly small companies with a median price of about $17, played against a $5 bet. Today's well-known names have a median price of about $134, so the bet and bankroll went up to $100 and $10,000. Winning a real share stays fun, and the game returns roughly what you put in (see **Balance** above).
 
 ## Deployment
 

@@ -200,6 +200,82 @@ function reelStop(reel) {
   burst(t + 0.012, 5200, 5, 0.10, 0.012);               // stop latch
 }
 
+// ---- Bulls and Bears ----------------------------------------------------------
+
+// Low, rough voice: detuned saws gliding down through a closing lowpass.
+function growl(t, f0, f1, peak, length) {
+  const filter = ctx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.Q.value = 6;
+  filter.frequency.setValueAtTime(f0 * 5, t);
+  filter.frequency.exponentialRampToValueAtTime(f1 * 2, t + length);
+  const gain = ctx.createGain();
+  env(gain, t, peak, 0.03, length);
+  filter.connect(gain); gain.connect(master);
+  [-14, 0, 14].forEach(function (cents) {
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(f0, t);
+    osc.frequency.exponentialRampToValueAtTime(f1, t + length);
+    osc.detune.value = cents;
+    osc.connect(filter);
+    osc.start(t);
+    osc.stop(t + length + 0.08);
+  });
+}
+
+// A Bull lands in view: a bright rising two-note chime over the reel clunk.
+function bullLand(reel) {
+  if (!ready()) return;
+  const t = ctx.currentTime + 0.05;
+  const n = 10 + reel;                               // a little higher on each reel
+  tone(t, 'triangle', note(n), note(n), 0.11, 0.004, 0.12);
+  tone(t + 0.08, 'triangle', note(n + 7), note(n + 7), 0.12, 0.004, 0.22);
+  tone(t + 0.08, 'sine', note(n + 19), note(n + 19), 0.03, 0.004, 0.18);
+}
+
+// A Bear lands in view: a short low growl.
+function bearLand(reel) {
+  if (!ready()) return;
+  const t = ctx.currentTime + 0.04;
+  growl(t, 98 - reel * 4, 62 - reel * 2, 0.16, 0.32);
+  burst(t, 260, 0.8, 0.10, 0.18, 'lowpass');
+}
+
+// A paying ticker was doubled by a Bull: quick upward sparkle.
+function bullBoost() {
+  if (!ready()) return;
+  const t = ctx.currentTime + 0.05;
+  tone(t, 'sine', note(15), note(34), 0.07, 0.01, 0.28);
+  [27, 31, 34].forEach(function (n, i) { tone(t + 0.12 + i * 0.05, 'triangle', note(n), note(n), 0.05, 0.003, 0.12); });
+}
+
+// A paying ticker was halved by a Bear: a sagging two-note "wah-wah".
+function bearDrag() {
+  if (!ready()) return;
+  const t = ctx.currentTime + 0.05;
+  brass(t, note(-5), 0.06, 0.22);
+  growl(t + 0.24, note(-6), note(-9), 0.10, 0.45);
+}
+
+// Bull Run! A charging brass fanfare that rides over the win sound.
+function bullRun() {
+  if (!ready()) return;
+  const t = ctx.currentTime + 0.08;
+  [-9, -2, 3, 10].forEach(function (n, i) { brass(t + i * 0.09, note(n), 0.09, 0.14); });
+  [10, 15, 22].forEach(function (n) { brass(t + 0.4, note(n), 0.06, 0.8); });
+  for (let i = 0; i < 10; i++) coin(t + 0.5 + i * 0.06, 0.05);
+}
+
+// Bear Market! A long falling slide into a low crash.
+function bearMarket() {
+  if (!ready()) return;
+  const t = ctx.currentTime + 0.06;
+  growl(t, note(-9), note(-33), 0.18, 1.1);
+  tone(t + 0.9, 'sine', 70, 38, 0.5, 0.004, 0.5);   // floor thud
+  burst(t + 0.9, 900, 0.5, 0.25, 0.7, 'lowpass');   // crash
+}
+
 // Win sound scaled by payout: 'small', 'medium' or 'big'.
 function win(tier) {
   if (!ready()) return;
@@ -272,6 +348,12 @@ module.exports = {
   tick: wrap(tick),
   reelStop: wrap(reelStop),
   win: wrap(win),
+  bullLand: wrap(bullLand),
+  bearLand: wrap(bearLand),
+  bullBoost: wrap(bullBoost),
+  bearDrag: wrap(bearDrag),
+  bullRun: wrap(bullRun),
+  bearMarket: wrap(bearMarket),
   isMuted: isMuted,
   setMuted: setMuted,
   toggleMuted: toggleMuted,
