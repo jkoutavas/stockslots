@@ -23,7 +23,7 @@ Source: <https://github.com/jkoutavas/stockslots>
 
 * Version
 
-0.5 -- initial release to the public, we're strictly an alpha at this point
+0.6 -- initial release to the public, we're strictly an alpha at this point
 
 ### Repository layout
 
