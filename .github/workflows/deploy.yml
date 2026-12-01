@@ -3,8 +3,11 @@
 # Jay-only, manually-run workflow that:
 #   1. bumps the version (tools/bump_version.py), builds the game (tools/devbuild.py)
 #      and packages build/web-desktop/ as stockslots-vX.Y.tar.gz (+ .sha256)
-#   2. commits the bump to master, tags it vX.Y and publishes a GitHub Release
-#      with the tarball attached
+#   2. commits the bump to master and publishes a GitHub Release with the
+#      tarball attached; the Releases API creates tag vX.Y at that commit
+#      (GITHUB_TOKEN may not push a tag over new workflow-file history)
+#      Passing the current VERSION as `version` skips the bump and releases and
+#      deploys that version as-is (e.g. to finish a run that failed after the bump)
 #   3. deploys that release to heynow.com via AWS SSM send-command: the server
 #      downloads the tarball from the release, verifies its checksum and syncs it
 #      into /var/www/heynow/stockslots/
@@ -20,7 +23,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Explicit version to set, e.g. 1.0; leave blank to auto-bump"
+        description: "Version to release, e.g. 1.0; blank auto-bumps; the current VERSION releases/deploys it without bumping"
         required: false
         type: string
         default: ""
@@ -35,7 +38,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write   # push the version bump + tag, create the release
+  contents: write   # push the version bump, create the release (and its tag)
   id-token: write   # OIDC token for aws-actions/configure-aws-credentials
 
 env:
@@ -70,20 +73,28 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Bump version
+      - name: Bump version (or release the current one)
         id: version
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          args=()
-          if [ -n "$INPUT_VERSION" ]; then
-            args+=(--version "$INPUT_VERSION")
+          CURRENT_VERSION="$(tr -d '[:space:]' < VERSION)"
+          if [ -n "$INPUT_VERSION" ] && [ "$INPUT_VERSION" = "$CURRENT_VERSION" ]; then
+            # Deploy-current-version mode: VERSION is already right; no bump, no commit.
+            BUMP_NEEDED=false
+            echo "Releasing the current version ${CURRENT_VERSION} without bumping"
+          else
+            BUMP_NEEDED=true
+            args=()
+            if [ -n "$INPUT_VERSION" ]; then
+              args+=(--version "$INPUT_VERSION")
+            fi
+            # Apply the bump in the runner's checkout (dry runs too, so the package
+            # shows the would-be version); only non-dry runs commit it below.
+            python3 tools/bump_version.py "${args[@]}"
           fi
-          # Apply the bump in the runner's checkout (dry runs too, so the package
-          # shows the would-be version); only non-dry runs commit it below.
-          python3 tools/bump_version.py "${args[@]}"
-          NEW_VERSION="$(cat VERSION)"
+          NEW_VERSION="$(tr -d '[:space:]' < VERSION)"
           TAG="v${NEW_VERSION}"
           if ! [[ "$TAG" =~ ^v[0-9]+(\.[0-9]+)+$ ]]; then
             echo "::error::Unexpected version '$NEW_VERSION'"
@@ -93,8 +104,16 @@ jobs:
             echo "::error::Tag ${TAG} already exists. Pick another version."
             exit 1
           fi
-          echo "new_version=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          if [ "$BUMP_NEEDED" = "false" ] && \
+             ! grep -qF "\"${TAG}\"" CocosCreator/StockSlots/assets/StockSlots.fire; then
+            echo "::error::StockSlots.fire does not show ${TAG}; run tools/bump_version.py --version ${NEW_VERSION} and commit first."
+            exit 1
+          fi
+          {
+            echo "new_version=${NEW_VERSION}"
+            echo "tag=${TAG}"
+            echo "bump_needed=${BUMP_NEEDED}"
+          } >> "$GITHUB_OUTPUT"
           git diff --stat
 
       - name: Build
@@ -119,8 +138,8 @@ jobs:
           name: stockslots-${{ steps.version.outputs.tag }}
           path: dist/
 
-      - name: Commit, tag and push the version bump
-        if: ${{ !inputs.dry_run }}
+      - name: Commit and push the version bump
+        if: ${{ !inputs.dry_run && steps.version.outputs.bump_needed == 'true' }}
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
@@ -129,9 +148,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add VERSION README.md CocosCreator/StockSlots/assets/StockSlots.fire
           git commit -m "Bump version to ${TAG}"
-          git tag -a "${TAG}" -m "Stock Slots ${TAG}"
           git push origin HEAD:master
-          git push origin "${TAG}"
 
       - name: Create GitHub Release
         if: ${{ !inputs.dry_run }}
@@ -140,9 +157,19 @@ jobs:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
           set -euo pipefail
+          # HEAD is the bump commit just pushed, or (current-version mode) the
+          # master commit this run checked out. The Releases API creates the tag
+          # there; GITHUB_TOKEN can't push it with git over new workflow history.
+          TARGET="$(git rev-parse HEAD)"
+          git fetch -q origin master
+          if ! git merge-base --is-ancestor "$TARGET" origin/master; then
+            echo "::error::${TARGET} is not on origin/master; refusing to tag it"
+            exit 1
+          fi
           gh release create "${TAG}" \
             "dist/stockslots-${TAG}.tar.gz" \
             "dist/stockslots-${TAG}.tar.gz.sha256" \
+            --target "${TARGET}" \
             --title "Stock Slots ${TAG}" \
             --generate-notes
 
