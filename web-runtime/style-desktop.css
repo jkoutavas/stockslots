@@ -1,3 +1,26 @@
+/*
+ * Layout: #GameDiv is the Cocos frame (the engine sizes its canvas to it on
+ * load, resize and orientationchange). It keeps 16:9 and grows to fill the
+ * space left after the header and footer, up to 1280x720 on desktop. On
+ * phones (narrow, or short landscape) the chrome goes away and the cabinet
+ * fills the screen inside the safe area.
+ */
+:root {
+  --chrome: 150px;   /* header + footer + breathing room */
+  --frame: 5px;      /* #GameDiv border */
+  --gutter: 24px;    /* side margin, keeps clear of a desktop scrollbar */
+  --safe-x: calc(env(safe-area-inset-left, 0px) + env(safe-area-inset-right, 0px));
+  --safe-y: calc(env(safe-area-inset-top, 0px) + env(safe-area-inset-bottom, 0px));
+  --avail-w: calc(100vw - var(--safe-x) - var(--gutter) - 2 * var(--frame));
+  --avail-h: calc(100vh - var(--safe-y) - var(--chrome) - 2 * var(--frame));
+}
+
+@supports (height: 100dvh) {
+  :root {
+    --avail-h: calc(100dvh - var(--safe-y) - var(--chrome) - 2 * var(--frame));
+  }
+}
+
 body {
   cursor: default;
   padding: 0;
@@ -7,6 +30,8 @@ body {
   text-align: center;
   background-color: white;
   font-family: Helvetica, Verdana, Arial, sans-serif;
+  touch-action: manipulation;   /* no double-tap zoom when tapping Spin quickly */
+  -webkit-text-size-adjust: 100%;
 }
 
 body, canvas, div {
@@ -106,12 +131,81 @@ h1 {
 }
 
 #GameDiv {
-    width: 800px;
-    height: 450px;
+    width: min(1280px, var(--avail-w), calc(var(--avail-h) * 16 / 9));
+    height: min(720px, calc(var(--avail-w) * 9 / 16), var(--avail-h));
     margin: 0 auto;
     background: black;
-    position:relative;
-    border:5px solid black;
+    position: relative;
+    overflow: hidden;
+    border: var(--frame) solid black;
     border-radius: 10px;
-    box-shadow: 0 5px 50px #333
+    box-shadow: 0 5px 50px #333;
+    touch-action: manipulation;
+}
+
+#GameDiv canvas {
+    touch-action: manipulation;
+}
+
+.rotate-hint {
+    display: none;
+}
+
+/* Phones and other compact screens: drop the page chrome and the frame. */
+@media (max-width: 700px), (max-height: 500px) {
+    :root {
+        --chrome: 0px;
+        --frame: 0px;
+        --gutter: 0px;
+    }
+    html, body {
+        height: 100%;
+        overflow: hidden;            /* no rubber-band scrolling under the game */
+        overscroll-behavior: none;
+    }
+    body {
+        background-color: black;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+                 env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+        box-sizing: border-box;
+    }
+    h1.header, p.footer {
+        display: none;
+    }
+    #GameDiv {
+        margin: 0;
+        border-radius: 0;
+        box-shadow: none;
+        flex: none;
+    }
+    .progress-bar {
+        width: 60%;
+        height: 12px;
+        left: 20%;
+        margin: 0;
+    }
+}
+
+/* Portrait phones: room to spare above and below, so show a title and a hint. */
+@media (max-width: 700px) and (orientation: portrait) {
+    :root {
+        --chrome: 120px;
+    }
+    h1.header {
+        display: block;
+        margin: 0 0 16px;
+        font-size: 24px;
+        color: #ddd;
+        text-shadow: none;
+    }
+    .rotate-hint {
+        display: block;
+        margin: 16px 0 0;
+        font-size: 13px;
+        color: #999;
+    }
 }

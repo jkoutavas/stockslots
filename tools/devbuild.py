@@ -265,13 +265,16 @@ class QuietHandler(http.server.SimpleHTTPRequestHandler):
             super().log_message(fmt, *args)
 
 
-def serve(out_dir, port, open_browser):
+def serve(out_dir, port, open_browser, host='127.0.0.1'):
     handler = partial(QuietHandler, directory=out_dir)
     socketserver.TCPServer.allow_reuse_address = True
-    with socketserver.ThreadingTCPServer(('127.0.0.1', port), handler) as httpd:
+    with socketserver.ThreadingTCPServer((host, port), handler) as httpd:
         url = 'http://localhost:%d/' % port
         print('devbuild: serving %s at %s (watching for changes, Ctrl-C to stop)'
               % (os.path.relpath(out_dir, REPO), url))
+        if host not in ('127.0.0.1', 'localhost'):
+            print('devbuild: also reachable from other devices on this network '
+                  '(e.g. http://<this-machine-ip>:%d/ on a phone)' % port)
         threading.Thread(target=watch, args=(out_dir,), daemon=True).start()
         if open_browser:
             webbrowser.open(url)
@@ -287,13 +290,15 @@ def main():
     ap = argparse.ArgumentParser(description='Build (and optionally serve) Stock Slots without Cocos Creator.')
     ap.add_argument('--serve', action='store_true', help='serve the build and rebuild when files change')
     ap.add_argument('--port', type=int, default=8000, help='port for --serve (default 8000)')
+    ap.add_argument('--host', default='127.0.0.1',
+                    help='address for --serve (default 127.0.0.1; use 0.0.0.0 to test on a phone over Wi-Fi)')
     ap.add_argument('--open', action='store_true', help='open the game in the default browser (with --serve)')
     ap.add_argument('--out', default=DEFAULT_OUT, help='output directory (default build/web-desktop)')
     args = ap.parse_args()
     out_dir = os.path.abspath(args.out)
     build(out_dir)
     if args.serve:
-        serve(out_dir, args.port, args.open)
+        serve(out_dir, args.port, args.open, args.host)
 
 
 if __name__ == '__main__':

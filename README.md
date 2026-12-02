@@ -76,7 +76,10 @@ Other forms:
 python3 tools/devbuild.py                 # build once into build/web-desktop/
 python3 tools/devbuild.py --serve         # build + serve + watch, don't open a browser
 python3 tools/devbuild.py --serve --port 8080
+python3 tools/devbuild.py --serve --host 0.0.0.0   # also reachable from a phone on your Wi-Fi
 ```
+
+**Trying it on a phone:** the page scales the 16:9 cabinet to fit the screen in portrait or landscape (landscape gives the bigger machine), drops the page header and frame on small screens, and stays inside the notch and home-bar safe areas. To preview on a desktop, open <http://localhost:8000/> in Safari's Responsive Design Mode (Develop > Enter Responsive Design Mode) or Chrome's device toolbar. To try a real phone, run with `--host 0.0.0.0` and open `http://<your Mac's IP>:8000/` on the phone (Wi-Fi IP: `ipconfig getifaddr en0`). The page layout lives in `web-runtime/index.html`, `style-desktop.css` and `main.js`.
 
 **What you can change without Cocos Creator:**
 
