@@ -155,10 +155,6 @@ h1 {
     touch-action: manipulation;
 }
 
-.rotate-hint {
-    display: none;
-}
-
 /* Phones and other compact screens: drop the page chrome and the frame. */
 @media (max-width: 700px), (max-height: 500px) {
     :root {
@@ -198,10 +194,18 @@ h1 {
     }
 }
 
-/* Portrait phones: room to spare above and below, so show a title and a hint. */
+/* Portrait phones: the Vegas backdrop is dropped and the frame is the square
+   cabinet alone (main.js sizes it exactly; this is the first-paint fallback).
+   There's room above it for a small title. */
 @media (max-width: 700px) and (orientation: portrait) {
     :root {
-        --chrome: 120px;
+        --chrome: 60px;
+    }
+    #GameDiv {
+        width: 100vw;
+        height: 100vw;
+        width: min(var(--avail-w), var(--avail-h));
+        height: min(var(--avail-w), var(--avail-h));
     }
     h1.header {
         display: block;
@@ -209,11 +213,5 @@ h1 {
         font-size: 24px;
         color: #ddd;
         text-shadow: none;
-    }
-    .rotate-hint {
-        display: block;
-        margin: 16px 0 0;
-        font-size: 13px;
-        color: #999;
     }
 }

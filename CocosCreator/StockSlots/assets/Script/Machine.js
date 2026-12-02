@@ -66,6 +66,11 @@ const MIN_INFO_PX = 9;
 const MIN_TOGGLE_PX = 8;
 const INFO_WIDTH = 620;   // design px the info line may use before it shrinks
 
+// When the visible view is narrower than this (design px), the page is framing
+// the cabinet alone (portrait phones: a square frame shows 640 of the 960x640
+// design): hide the Vegas backdrop and center the cabinet. 16:9 shows ~1138.
+const CABINET_ONLY_BELOW = 800;
+
 function isTypingTarget(target) {
   if (!target) return false;
   const tag = (target.tagName || '').toLowerCase();
@@ -407,12 +412,10 @@ cc.Class({
 
   // Drives the reels while a spin is running.
   update: function(dt) {
-    // Re-fit the small text when the page is resized or the phone is rotated.
+    // Re-frame and re-fit the small text when the page is resized or the phone is rotated.
     const frame = cc.view.getFrameSize();
     if (frame.width !== this._fitW || frame.height !== this._fitH) {
-      this._fitW = frame.width;
-      this._fitH = frame.height;
-      this.fitTextToScreen();
+      this.onViewResize();
     }
     if (!this.spinning || !spinPlan) return;
     spinClock += dt;
@@ -534,7 +537,7 @@ cc.Class({
       label.horizontalAlign = cc.Label.HorizontalAlign.CENTER;
       this.infoLabel = label;
     }
-    this.fitTextToScreen();
+    this.onViewResize();
 
     // Invisible hit area over the reel window: hover (or tap) a resting tile.
     const reels = this.reelNodes();
@@ -555,6 +558,38 @@ cc.Class({
       if (cc.game.canvas) cc.game.canvas.style.cursor = '';
     });
     this.hitArea = hit;
+  },
+
+  onViewResize: function() {
+    const frame = cc.view.getFrameSize();
+    this._fitW = frame.width;
+    this._fitH = frame.height;
+    this.applyFraming();
+    this.fitTextToScreen();
+  },
+
+  // Portrait phones get a square frame: show the cabinet alone, centered, with
+  // the Vegas backdrop hidden. Everything except the backdrop (the machine and
+  // the scene's hidden 2017 scroll view) moves together, so the layout inside
+  // the cabinet, its hit areas and the payline drawing are unchanged.
+  applyFraming: function() {
+    const canvas = this.node.parent;
+    const bg = canvas && canvas.getChildByName('bg');
+    const fg = this.node.getChildByName('fg');
+    if (!canvas || !fg) return;
+    if (!this._homeX) {
+      this._homeX = {};
+      canvas.children.forEach(function(child) { this._homeX[child.uuid] = child.x; }, this);
+    }
+    const cabinetOnly = cc.view.getVisibleSize().width < CABINET_ONLY_BELOW;
+    // Shift that puts the cabinet (fg) at the center of the Canvas.
+    const shift = cabinetOnly ? -(this._homeX[this.node.uuid] + fg.x) : 0;
+    const homeX = this._homeX;
+    canvas.children.forEach(function(child) {
+      if (child !== bg && homeX[child.uuid] !== undefined) child.x = homeX[child.uuid] + shift;
+    });
+    if (bg) bg.active = !cabinetOnly;
+    this.cabinetOnly = cabinetOnly;
   },
 
   // Keep the info line and the sound toggle legible when the cabinet is scaled

@@ -64,13 +64,17 @@
     }
 
     // ---- page layout ---------------------------------------------------------
-    // #GameDiv is the engine's frame. Give it an exact 16:9 pixel size that
-    // fits the visible viewport (minus the header/footer/hint when shown, the
-    // safe-area padding and the frame border), capped at 1280x720, then let
-    // the engine re-read it. This does not depend on newer CSS (dvh,
+    // #GameDiv is the engine's frame. Give it an exact pixel size that fits
+    // the visible viewport (minus the header/footer when shown, the safe-area
+    // padding and the frame border), then let the engine re-read it:
+    //   - desktop and landscape: 16:9, capped at 1280x720 (cabinet + Vegas);
+    //   - portrait phones: a square, the cabinet alone (Machine.js hides the
+    //     Vegas backdrop and centers the cabinet when the view is that narrow).
+    // This does not depend on newer CSS (dvh,
     // aspect-ratio, min()), so older iOS Safari (e.g. iPhone SE, iOS 15) gets
     // the same fit; style-desktop.css only provides a first-paint fallback.
     var COMPACT_QUERY = '(max-width: 700px), (max-height: 500px)';
+    var CABINET_QUERY = '(max-width: 700px) and (orientation: portrait)';
     var engineStarted = false;
 
     function px (value) {
@@ -106,6 +110,8 @@
             return false;
         }
         var compact = window.matchMedia ? window.matchMedia(COMPACT_QUERY).matches : false;
+        var cabinetOnly = window.matchMedia ? window.matchMedia(CABINET_QUERY).matches : false;
+        var aspect = cabinetOnly ? 1 : 16 / 9;
         var view = viewportSize();
         var body = window.getComputedStyle(document.body);
         var frame = window.getComputedStyle(div);
@@ -118,8 +124,8 @@
                      outerHeight(document.querySelector('.rotate-hint'));
         var availW = view.width - px(body.paddingLeft) - px(body.paddingRight) - border - gutterX;
         var availH = view.height - px(body.paddingTop) - px(body.paddingBottom) - borderY - chrome - gutterY;
-        var w = Math.floor(Math.max(0, Math.min(1280, availW, availH * 16 / 9)));
-        var h = Math.min(Math.floor(availH), Math.round(w * 9 / 16));
+        var w = Math.floor(Math.max(0, Math.min(1280, availW, availH * aspect)));
+        var h = Math.min(Math.floor(availH), Math.round(w / aspect));
         var width = w + 'px', height = h + 'px';
         if (div.style.width === width && div.style.height === height) {
             return false;
@@ -137,6 +143,12 @@
         layoutGameDiv();
         if (engineStarted && cc.view && cc.view._resizeEvent) {
             cc.view._resizeEvent();
+            // Reframe right away (Machine.js also checks every frame).
+            var machine = cc.find && cc.find('Canvas/machine');
+            var comp = machine && machine.getComponent('Machine');
+            if (comp && comp.onViewResize) {
+                comp.onViewResize();
+            }
         }
     }
     function syncViewSoon () {
