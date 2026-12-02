@@ -71,6 +71,14 @@ const INFO_WIDTH = 620;   // design px the info line may use before it shrinks
 // design): hide the Vegas backdrop and center the cabinet. 16:9 shows ~1138.
 const CABINET_ONLY_BELOW = 800;
 
+// '2026-12-01' -> 'Dec 1, 2026' (local calendar date, no time zone shift).
+function formatAsOf(asOf) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(asOf || '');
+  if (!m) return asOf || '';
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return months[+m[2] - 1] + ' ' + (+m[3]) + ', ' + m[1];
+}
+
 function isTypingTarget(target) {
   if (!target) return false;
   const tag = (target.tagName || '').toLowerCase();
@@ -345,8 +353,19 @@ cc.Class({
     // Browsers only allow audio after a user gesture; unlock on the first one.
     this._unlock = function() { SoundFX.unlock(); };
     this._onKeyDown = function(e) {
+      if (that.aboutOpen) {
+        // The About popover is up: Escape closes it; nothing reaches the game.
+        if (e.key === 'Escape' || e.key === 'Esc') {
+          e.preventDefault();
+          that.closeAbout();
+        }
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
-      if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') {
+      if (e.key === '?' && !e.repeat) {
+        e.preventDefault();
+        that.openAbout();
+      } else if (e.code === 'Space' || e.key === ' ' || e.key === 'Spacebar') {
         e.preventDefault();                 // don't scroll the page
         if (!e.repeat) that.spin();
       } else if ((e.code === 'KeyM' || e.key === 'm' || e.key === 'M') && !e.repeat) {
@@ -357,6 +376,7 @@ cc.Class({
       window.addEventListener(type, that._unlock, true);
     });
     window.addEventListener('keydown', this._onKeyDown, true);
+    this.setupAbout();
 
     // Small "Sound on/off" toggle under the version label.
     const fg = cc.find('Canvas/machine/fg');
@@ -391,6 +411,36 @@ cc.Class({
       });
       this.muteLabel = label;
       this.muteHitPad = pad;
+
+      // "About" under the Sound toggle opens the About popover (index.html).
+      const about = new cc.Node('aboutToggle');
+      about.parent = fg;
+      about.setAnchorPoint(1, 0.5);
+      about.setPosition(292, 228);
+      about.color = cc.Color.WHITE;
+      about.opacity = 200;
+      const aboutLabel = about.addComponent(cc.Label);
+      aboutLabel.fontSize = 12;
+      aboutLabel.lineHeight = 14;
+      aboutLabel.horizontalAlign = cc.Label.HorizontalAlign.RIGHT;
+      aboutLabel.string = TOUCH_UI ? 'About' : 'About (?)';
+      // Tap pad between the Sound pad (242-282) and the reel window (top ~200).
+      const aboutPad = new cc.Node('aboutHitPad');
+      aboutPad.parent = fg;
+      aboutPad.setAnchorPoint(1, 0.5);
+      aboutPad.setPosition(300, 221);
+      aboutPad.setContentSize(150, 40);
+      aboutPad.on(cc.Node.EventType.TOUCH_END, function() { SoundFX.unlock(); that.openAbout(); });
+      aboutPad.on(cc.Node.EventType.MOUSE_ENTER, function() {
+        about.opacity = 255;
+        if (cc.game.canvas) cc.game.canvas.style.cursor = 'pointer';
+      });
+      aboutPad.on(cc.Node.EventType.MOUSE_LEAVE, function() {
+        about.opacity = 200;
+        if (cc.game.canvas) cc.game.canvas.style.cursor = '';
+      });
+      this.aboutLabel = aboutLabel;
+      this.aboutHitPad = aboutPad;
     }
   },
 
@@ -592,6 +642,53 @@ cc.Class({
     this.cabinetOnly = cabinetOnly;
   },
 
+  // ---- About popover (#aboutModal in index.html) --------------------------------
+
+  setupAbout: function() {
+    const modal = document.getElementById('aboutModal');
+    if (!modal) return;
+    const that = this;
+    this.aboutModal = modal;
+    this.aboutOpen = false;
+    // Close on x, or a tap/click on the dimmed backdrop outside the card.
+    modal.addEventListener('click', function(e) {
+      if (e.target === modal || (e.target.closest && e.target.closest('[data-about-close]'))) that.closeAbout();
+    });
+  },
+
+  openAbout: function() {
+    const modal = this.aboutModal;
+    if (!modal || this.aboutOpen) return;
+    // Fill in the live facts so the copy never drifts: version (scene label),
+    // ticker count and price date (companylist.json), bet (GameRules).
+    const version = cc.find('Canvas/machine/fg/versionLabel');
+    const fill = function(key, text) {
+      const el = modal.querySelector('[data-about="' + key + '"]');
+      if (el && text) el.textContent = text;
+    };
+    fill('version', version && version.getComponent(cc.Label) ? version.getComponent(cc.Label).string : '');
+    fill('count', catalog ? String(catalog.companies.length) : '');
+    fill('bet', wholeDollars.format(betSize));
+    fill('asOf', formatAsOf(this.asOf));
+    this._aboutReturnFocus = document.activeElement;
+    modal.hidden = false;
+    this.aboutOpen = true;
+    if (cc.game.canvas) cc.game.canvas.style.cursor = '';
+    const close = modal.querySelector('[data-about-close]');
+    if (close && close.focus) close.focus();
+    const body = modal.querySelector('.about-body');
+    if (body) body.scrollTop = 0;
+  },
+
+  closeAbout: function() {
+    if (!this.aboutModal || !this.aboutOpen) return;
+    this.aboutModal.hidden = true;
+    this.aboutOpen = false;
+    const back = this._aboutReturnFocus;
+    if (back && back.focus && back !== document.body) back.focus();
+    else if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  },
+
   // Keep the info line and the sound toggle legible when the cabinet is scaled
   // down (phones). Desktop sizes stay 13/12 px; long lines shrink to fit.
   fitTextToScreen: function() {
@@ -612,11 +709,12 @@ cc.Class({
         label.overflow = cc.Label.Overflow.NONE;
       }
     }
-    if (this.muteLabel) {
-      const size = clamp(Math.ceil(MIN_TOGGLE_PX / scale), 12, 20);
-      this.muteLabel.fontSize = size;
-      this.muteLabel.lineHeight = size + 2;
-    }
+    const toggleSize = clamp(Math.ceil(MIN_TOGGLE_PX / scale), 12, 20);
+    [this.muteLabel, this.aboutLabel].forEach(function(label) {
+      if (!label) return;
+      label.fontSize = toggleSize;
+      label.lineHeight = toggleSize + 2;
+    });
   },
 
   setInfo: function(text) {
@@ -694,7 +792,7 @@ cc.Class({
   spin: function() {
     // One spin at a time: ignore the button, Space, or any other caller until
     // every reel has settled.
-    if (!this.ready || this.spinning) {
+    if (!this.ready || this.spinning || this.aboutOpen) {
       return;
     }
     if (credits < betSize) {
