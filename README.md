@@ -1,6 +1,6 @@
 ## Stock Slots
 
-_Last Updated on December 1, 2026_
+_Last Updated on December 2, 2026_
 
 Try your luck at having our slot machine pick a stock quote for you!
 
@@ -40,7 +40,7 @@ Source: <https://github.com/jkoutavas/stockslots>
 
 * Version
 
-0.7 -- initial release to the public, we're strictly an alpha at this point
+0.8 -- initial release to the public, we're strictly an alpha at this point
 
 ### Repository layout
 
