@@ -81,6 +81,8 @@ python3 tools/devbuild.py --serve --host 0.0.0.0   # also reachable from a phone
 
 **Trying it on a phone:** the page scales the 16:9 cabinet to fit the screen in portrait or landscape (landscape gives the bigger machine), drops the page header and frame on small screens, and stays inside the notch and home-bar safe areas. To preview on a desktop, open <http://localhost:8000/> in Safari's Responsive Design Mode (Develop > Enter Responsive Design Mode) or Chrome's device toolbar. To try a real phone, run with `--host 0.0.0.0` and open `http://<your Mac's IP>:8000/` on the phone (Wi-Fi IP: `ipconfig getifaddr en0`). The page layout lives in `web-runtime/index.html`, `style-desktop.css` and `main.js`.
 
+**Caching:** heynow.com sends no `Cache-Control`, so browsers (Safari especially) can keep reusing files from an earlier deploy. `devbuild.py` therefore stamps every URL with its file's content hash: `index.html`'s stylesheet and scripts get `?v=<hash>`, and `main.js` adds `?v=<hash>` (from `settings.fileHashes`) to everything the engine downloads, including `companylist.json`. A changed file always has a new URL; unchanged files stay cached. `index.html` itself can't be stamped this way, so it is the one file that relies on the server's revalidation. If `companylist.json` ever loads in the old 2017 format or with no usable companies, the game retries once without the cache, then logs a clear console error and shows "Could not load the stock list" instead of spinning letterless reels.
+
 **What you can change without Cocos Creator:**
 
 * Game logic: `CocosCreator/StockSlots/assets/Script/Machine.js`

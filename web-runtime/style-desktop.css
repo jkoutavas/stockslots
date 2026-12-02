@@ -130,7 +130,15 @@ h1 {
     text-shadow: 3px 3px 15px;
 }
 
+/* main.js sets #GameDiv's exact pixel size (16:9, fitted to the visible
+   viewport) as soon as it runs and on every resize/rotation. These rules are
+   the first-paint fallback: plain declarations first, so a browser that does
+   not understand min()/var()/dvh keeps them instead of dropping the size. */
 #GameDiv {
+    width: 96vw;
+    height: 54vw;
+    max-width: 1280px;
+    max-height: 720px;
     width: min(1280px, var(--avail-w), calc(var(--avail-h) * 16 / 9));
     height: min(720px, calc(var(--avail-w) * 9 / 16), var(--avail-h));
     margin: 0 auto;
