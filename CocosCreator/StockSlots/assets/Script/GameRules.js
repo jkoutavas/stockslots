@@ -27,16 +27,18 @@ const BEAR = '-';
 const BET = 100;
 const BANKROLL = 10000;
 
-// Reel strip mix: for every 100 letter tiles (weighted by how often each
+// Reel strip mix: for every `letters` letter tiles (weighted by how often each
 // letter appears in the ticker list) the strip gets this many of each special.
-// Tuned with tools/simulate.js for the ~560-company list: about 29% of spins
-// spell a ticker (12% with real letters only) at ~95-98% return to player.
+// Counted per 200 letters so the mix can hold half steps (4.5 Bulls per 100).
+// Tuned with tools/simulate.js for the ~560-company list: about 26-27% of
+// spins spell a ticker (11-12% with real letters only), a Bull Run about every
+// 600 spins and a Bear Market about every 80, at ~96-97% return to player.
 const STRIP = {
-  letters: 100,
-  blanks: 16,
+  letters: 200,
+  blanks: 23,
   wilds: 4,
-  bulls: 3,
-  bears: 8,
+  bulls: 9,
+  bears: 18,
 };
 
 // Bull Run bonus, in bets, by number of Bulls on the line.

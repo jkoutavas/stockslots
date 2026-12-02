@@ -27,7 +27,7 @@ You start with $10,000 and each spin costs $100. The reels show 4 rows of 5 tile
 
 Put simply, a word pays `price × 2^(Bulls in the word − Bears on its line)`. Each Bull and Bear has its own sound when it lands, and a win that a Bull boosted or a Bear dragged down gets an extra cue (a fanfare for a Bull Run, a crash for a Bear Market). Mute (M) silences them all.
 
-**Balance**, from `node tools/simulate.js` (50,000 spins with the game's own rules, three seeds): about 29% of spins (1 in 3.5) spell a ticker, and 12% (1 in 8) spell one with real letters only, no Wild or Bull. About 30% of tickers are 3 letters or longer. The game returns about 95-98% of what you bet; a typical win is about $200 and the top 10% are $830 or more. A Bear Market comes about every 120 spins and a Bull Run about every 1,500-2,500. Of 1,000 simulated players who make 200 spins, about 40% finish ahead and fewer than 1% go broke.
+**Balance**, from `node tools/simulate.js` (50,000 spins with the game's own rules, averaged over five seeds): about 26.6% of spins (1 in 3.8) spell a ticker, and 11.6% (1 in 8.6) spell one with real letters only, no Wild or Bull. About 1 in 10 spins has a ticker of 3 letters or more, and about 30% of all tickers are that long. The game returns about 96-97% of what you bet; a typical win is about $200 and the top 10% are $850 or more. A Bull Run comes about every 600 spins and a Bear Market about every 80 (it costs one extra bet). Of 1,000 simulated players who make 200 spins, about 42% finish ahead and fewer than 1% go broke.
 
 
 ## The Repository
