@@ -1,25 +1,29 @@
+const GameRules = require('GameRules');
 const ReelPhysics = require('ReelPhysics');
 const SoundFX = require('SoundFX');
 
-let betSize = 5.0;
-let credits = 1000.0;
+let betSize = GameRules.BET;
+let credits = GameRules.BANKROLL;
 let drawNode = new cc.DrawNode();
 let formatter = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
   minimumFractionDigits: 2,
 });
-let freq = new Array(26).fill(0);
+let wholeDollars = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 0,
+});
 const lineY = [-130,-40,50,140];
 const lineXStart = -266;
 const lineXEnd = 240;
-let outcome;
+let outcome = null;     // GameRules.evaluate() result for the current spin
 let reelsCount = 5;
 let rowsCount = 4;
-let stocks;
+let catalog = null;     // GameRules.makeCatalog() of companylist.json
+let pool = null;        // tiles a reel strip is drawn from
 let stopsCount = 32;
-let symbols = [];
-let totalLetters = 0;
 let values = [];
 
 // Each reel is a ring of `stopsCount` label nodes over an endless strip. Strip
@@ -39,36 +43,20 @@ let spinPlan = null;
 
 function mod(n, m) { return ((n % m) + m) % m; }
 
+// Tiles drawn as pictures instead of letters. A blank (' ') is an empty tile.
+const PICTURES = { '?': 'wild', '+': 'bull', '-': 'bear' };
+
+const TICKER_CHARS = 75;   // characters fed to the ticker window (clipped to TICKER_WIDTH)
+const TICKER_WIDTH = 596;  // px inside the ticker frame
+
+const IDLE_HINT = 'Bull = wild x2  \u00b7  Bear = /2 on its line  \u00b7  hover a tile for details';
+
 function isTypingTarget(target) {
   if (!target) return false;
   const tag = (target.tagName || '').toLowerCase();
   return tag === 'input' || tag === 'textarea' || tag === 'select' || target.isContentEditable === true;
 }
 
-function shuffleWord (word){
-    let shuffledWord = '';
-    let charIndex = 0;
-    word = word.split('');
-    while(word.length > 0){
-        charIndex = word.length * Math.random() << 0;
-        shuffledWord += word[charIndex];
-        word.splice(charIndex,1);
-    }
-    return shuffledWord;
-}
-
-// Returns the indices of every entry in `list` that matches `regex`.
-// (This used to be a global Array.prototype.find override, which clobbered the
-// built-in Array#find for the whole page, engine included.)
-function findMatchingIndices(list, regex) {
-  const indices = [];
-  for (let i = 0; i < list.length; i++) {
-    if (regex.test(list[i])) {
-      indices.push(i);
-    }
-  }
-  return indices;
-}
 
 cc.Class({
   extends: cc.Component,
@@ -132,34 +120,22 @@ cc.Class({
     },
   },
 
-  generateReel: function(rotate) {
-    
-    let reelContent = "";
-    for( let i=0; i<freq.length;i++ ) {
-      const fill = Math.round(100*freq[i]/totalLetters);
-      reelContent += String.fromCharCode(65+i).repeat(fill);
-    //  console.log(String.fromCharCode(65+i)+": "+fill)
-    }
-    reelContent += " ".repeat(reelContent.length/5);
-    reelContent += "?".repeat(reelContent.length/10);
-    //console.log("'"+reelContent+"'")
-
-    const result = shuffleWord(reelContent).substring(0,stopsCount).split("");
-
-/*    
-    for (let i = 0; i < rotate; i++) {
-      result.unshift(result.pop());
-    }
-*/  
-    return result;
-  },
-
   generateReels: function() {
     values = [];
     for (let i = 0; i < reelsCount; i++) {
-      values.push(this.generateReel(i));
-//      console.log("values "+i+": "+values[i]);
+      values.push(GameRules.generateReel(pool, stopsCount));
     }
+  },
+
+  // The four pay lines (0 = bottom) the current spin lands on, one character per reel.
+  visibleRows: function() {
+    const rows = [];
+    for (let row = 0; row < rowsCount; row++) {
+      let text = '';
+      for (let r = 0; r < reelsCount; r++) text += values[r][stopsCount - rowsCount + row];
+      rows.push(text);
+    }
+    return rows;
   },
   
   // Build reel r's ring of labels. The reel node itself stays put; the labels move.
@@ -252,59 +228,20 @@ cc.Class({
   setStop: function(label, value) {
     // Clear any red win highlight left on this stop by the previous spin.
     label.node.color = cc.Color.BLACK;
-    if( value == "?" || value == " " ) {
-      // Wilds and bull/bear blanks are pictures, not letters.
+    const picture = PICTURES[value];
+    if (picture) {
       label.enabled = false;
-      const name = value == "?" ? "wild" : ((Math.floor(Math.random() * 2) == 0) ? "bull" : "bear");
       const sprite = this.symbolSprite(label);
-      sprite.spriteFrame = this.spriteFrame(name);
+      sprite.spriteFrame = this.spriteFrame(picture);
       sprite.node.active = true;
+    } else if (value === GameRules.BLANK) {
+      label.enabled = false;
+      if (label._symbolSprite) label._symbolSprite.node.active = false;
     } else {
       label.string = value;
       label.enabled = true;
       if (label._symbolSprite) label._symbolSprite.node.active = false;
     }
-  },
-
-  determineOutcome: function(values) {
-
-    // grab the visibile rows
-    let rows = [];
-    for( let i=stopsCount-rowsCount; i<stopsCount; i++ ) {
-      let row = ""
-      for( let j=0; j<reelsCount; j++ ) {
-        row += values[j][i];
-      }
-      rows.push(row);
-    }
-    
- //   console.log(rows);
-    
-    let coordinates = [];
-    let hits = [];
-    for(let i = 0; i < rows.length; i++) {
-      // Words are runs of letters/wilds between bull/bear blanks. Keep each run's
-      // starting reel so the win highlight can color exactly those stops.
-      const runs = /[^ ]+/g;
-      let match;
-      while( (match = runs.exec(rows[i])) !== null ) {
-        let roll = match[0];
-        const start = match.index;
-        if( roll.length < 2 ) {
-          continue;
-        }
-        let finds = findMatchingIndices(symbols, new RegExp('^'+roll.replace(/\?/g, ".?")+'$'));
-        for( let f in finds) {
-          let sym = symbols[finds[f]];
-          if( sym.length == roll.length ) {
-             hits.push(finds[f]);
-             coordinates.push({'row':i,'roll':roll,'start':start})
-          }
-        }
-      }
-    }
-
-    return {'hits':hits,'coordinates':coordinates};
   },
   
   // use this for initialization
@@ -315,6 +252,7 @@ cc.Class({
     this.node._sgNode.addChild(drawNode);
     this.renderLines();
     this.setupControls();
+    this.setupInfo();
             
     const url = cc.url.raw( 'resources/companylist.json' );
     const that = this;
@@ -322,33 +260,21 @@ cc.Class({
     {
 //      console.log( 'load['+ url +'], err['+err+'] result: ' + JSON.stringify( res ) );
 
-      // Row 0 is the CSV header. Keep only A-Z symbols with a real, positive
-      // LastSale price: about 30 rows say "n/a", which used to turn credits into $NaN.
-      stocks = [];
-      for (let i=1; i<res.length; i++) {
-        const symbol = String(res[i].FIELD1).trim();
-        const price = parseFloat(res[i].FIELD3);
-        if (/^[A-Z]+$/.test(symbol) && Number.isFinite(price) && price > 0) {
-          stocks.push(res[i]);
-          symbols.push(symbol);
-        }
-      }
-//      console.log(symbols)
-      
+      // {asOf, companies: [{symbol, name, sector, price}]}, from
+      // tools/refresh_companylist.py. Keep only 2-5 letter symbols with a real price.
+      const companies = ((res && res.companies) || []).filter(function(c) {
+        return /^[A-Z]{2,5}$/.test(c.symbol) && Number.isFinite(c.price) && c.price > 0;
+      });
+      catalog = GameRules.makeCatalog(companies);
+      pool = GameRules.stripPool(catalog);
+      that.asOf = res && res.asOf;
+
       that.startTicker("Welcome to Stock Slots… give'r a spin!");
-
-      that.betLabel.string = formatter.format(betSize);
+      that.betLabel.string = wholeDollars.format(betSize);
+      that.setupTicker();
       that.creditsLabel.string = formatter.format(credits);
+      that.setInfo(IDLE_HINT);
 
-      // calculate letter frequencies
-      for( let i in symbols ) {
-        for( let j in symbols[i] ) {
-          let index = symbols[i].charCodeAt(j)-65;
-          freq[index]++;
-        }
-        totalLetters += symbols[i].length;
-      }
-      
       that.generateReels();
       const reels = [that.reel1, that.reel2, that.reel3, that.reel4, that.reel5];
       for (let i = 0; i < reelsCount; i++) {
@@ -438,7 +364,7 @@ cc.Class({
         // Rest exactly on the target stop: no cumulative drift, spin after spin.
         state.base = state.target;
         state.done = true;
-        if (!state.locked) { state.locked = true; SoundFX.reelStop(r); }
+        if (!state.locked) this.lockReel(r);
         this.layoutReel(r, 0, 0);
         this.showOnlyPayRows(r, true);
         continue;
@@ -446,8 +372,7 @@ cc.Class({
       moving++;
       const m = ReelPhysics.sample(plan, spinClock);
       if (!state.locked && spinClock >= plan.lockAt) {
-        state.locked = true;                // the brake bites at the overshoot peak
-        SoundFX.reelStop(r);
+        this.lockReel(r);                   // the brake bites at the overshoot peak
       }
       const passed = Math.floor(m.offset / tileHeight);
       if (passed !== state.lastPassed && m.phase !== 'settle') SoundFX.tick(r);
@@ -464,6 +389,15 @@ cc.Class({
     }
   },
     
+  // A reel's brake bites: clunk, plus a Bull or Bear cue if one landed in view.
+  lockReel: function(r) {
+    reelStates[r].locked = true;
+    SoundFX.reelStop(r);
+    const column = values[r].slice(stopsCount - rowsCount);
+    if (column.indexOf(GameRules.BULL) >= 0) SoundFX.bullLand(r);
+    if (column.indexOf(GameRules.BEAR) >= 0) SoundFX.bearLand(r);
+  },
+
   renderLines: function() {
     drawNode.setDrawColor(new cc.Color(0,0,0,20));
     for (let i=0; i<lineY.length; i++ ) {
@@ -471,32 +405,176 @@ cc.Class({
     }
   },
 
-  lightLine: function(i) {
-    drawNode.setDrawColor(new cc.Color(255,0,0,50));
-    drawNode.drawSegment(cc.p(lineXStart,lineY[i]+1), cc.p(lineXEnd,lineY[i]+1),3,cc.Color(255,0,0,100));
+  lightLine: function(i, color) {
+    color = color || cc.color(255, 0, 0, 100);
+    drawNode.drawSegment(cc.p(lineXStart,lineY[i]+1), cc.p(lineXEnd,lineY[i]+1),3,color);
   },
 
+  // Outline the tiles from reel `first` to `last` on pay line `row`.
+  boxCells: function(row, first, last, color, width) {
+    const reels = this.reelNodes();
+    const x0 = reels[first].x - 48, x1 = reels[last].x + 48;
+    const y0 = lineY[row] - 43, y1 = lineY[row] + 43;
+    drawNode.drawRect(cc.p(x0, y0), cc.p(x1, y1), cc.color(0, 0, 0, 0), width || 3, color);
+  },
+
+  reelNodes: function() {
+    return [this.reel1.node, this.reel2.node, this.reel3.node, this.reel4.node, this.reel5.node];
+  },
+
+  // Win highlights: red letters and a box per paying word (green when Bulls
+  // boosted it, orange when Bears dragged it), Bull/Bear tiles that mattered
+  // boxed in their colors, gold line for a Bull Run, dark red for a Bear Market.
+  highlight: function(result) {
+    const GREEN = cc.color(40, 190, 70, 255), ORANGE = cc.color(235, 130, 20, 255);
+    const RED = cc.color(220, 30, 30, 255), GOLD = cc.color(255, 200, 0, 170), CRASH = cc.color(120, 0, 0, 170);
+    const that = this;
+    result.lines.forEach(function(line) {
+      if (line.bullRun) that.lightLine(line.row, GOLD);
+      else if (line.bearMarket) that.lightLine(line.row, CRASH);
+      else if (line.words.length) that.lightLine(line.row);
+      line.words.forEach(function(w) {
+        for (let r = w.start; r < w.start + w.length; r++) {
+          const label = that.rowLabel(r, line.row);
+          if (label) label.node.color = cc.Color.RED;
+        }
+        const color = line.bearMarket ? CRASH : (w.multiplier > 1 ? GREEN : (w.multiplier < 1 ? ORANGE : RED));
+        that.boxCells(line.row, w.start, w.start + w.length - 1, color, 3);
+      });
+      const bearsMatter = line.bearMarket || line.words.length > 0;
+      for (let r = 0; r < line.text.length; r++) {
+        const ch = line.text[r];
+        if (ch === GameRules.BULL && (line.bullRun || that.wordAt(line, r))) that.boxCells(line.row, r, r, line.bullRun ? GOLD : GREEN, 2);
+        if (ch === GameRules.BEAR && bearsMatter) that.boxCells(line.row, r, r, line.bearMarket ? CRASH : ORANGE, 2);
+      }
+    });
+  },
+
+  wordAt: function(line, r) {
+    for (let k = 0; k < line.words.length; k++) {
+      const w = line.words[k];
+      if (r >= w.start && r < w.start + w.length) return w;
+    }
+    return null;
+  },
+
+  // ---- info line and hover/tap details ------------------------------------------
+
+  setupInfo: function() {
+    const fg = cc.find('Canvas/machine/fg');
+    if (fg) {
+      const node = new cc.Node('infoLabel');
+      node.parent = fg;
+      node.setPosition(-5, -204);
+      node.color = cc.Color.WHITE;
+      const label = node.addComponent(cc.Label);
+      label.fontSize = 13;
+      label.lineHeight = 16;
+      label.horizontalAlign = cc.Label.HorizontalAlign.CENTER;
+      this.infoLabel = label;
+    }
+
+    // Invisible hit area over the reel window: hover (or tap) a resting tile.
+    const reels = this.reelNodes();
+    const hit = new cc.Node('tileHitArea');
+    hit.parent = this.node;
+    hit.setContentSize(reels[4].x - reels[0].x + 100, tileHeight * rowsCount);
+    hit.setPosition((reels[0].x + reels[4].x) / 2, (lineY[0] + lineY[rowsCount - 1]) / 2);
+    const that = this;
+    const show = function(event) {
+      const info = that.describeCell(that.cellAt(event.getLocation()));
+      that.setInfo(info ? info.text : IDLE_HINT);
+      if (cc.game.canvas) cc.game.canvas.style.cursor = info && info.company ? 'help' : '';
+    };
+    hit.on(cc.Node.EventType.MOUSE_MOVE, show);
+    hit.on(cc.Node.EventType.TOUCH_END, show);
+    hit.on(cc.Node.EventType.MOUSE_LEAVE, function() {
+      that.setInfo(that.spinning ? '' : IDLE_HINT);
+      if (cc.game.canvas) cc.game.canvas.style.cursor = '';
+    });
+    this.hitArea = hit;
+  },
+
+  setInfo: function(text) {
+    if (this.infoLabel) this.infoLabel.string = text || '';
+  },
+
+  // World point -> {reel, row} on the window, or null.
+  cellAt: function(location) {
+    const p = this.node.convertToNodeSpaceAR(location);
+    const reels = this.reelNodes();
+    for (let r = 0; r < reelsCount; r++) {
+      if (Math.abs(p.x - reels[r].x) <= 50) {
+        const row = Math.floor((p.y - (lineY[0] - tileHeight / 2)) / tileHeight);
+        if (row >= 0 && row < rowsCount) return { reel: r, row: row };
+      }
+    }
+    return null;
+  },
+
+  // What a resting tile means this spin: its company if it is part of a
+  // paying ticker, or the rule for a Wild, Bull or Bear.
+  describeCell: function(cell) {
+    if (!cell || this.spinning || !this.ready || !values.length) return null;
+    const ch = values[cell.reel][stopsCount - rowsCount + cell.row];
+    const line = outcome && outcome.lines[cell.row];
+    const w = line && this.wordAt(line, cell.reel);
+    if (w) {
+      const c = w.company;
+      let text = c.symbol + '  \u00b7  ' + c.name + (c.sector ? '  \u00b7  ' + c.sector : '') + '  \u00b7  ' + GameRules.money(c.price);
+      if (line.bearMarket) text += '  \u00b7  crashed in the Bear Market';
+      else if (w.multiplier !== 1) text += '  ' + GameRules.multiplierText(w) + ' = ' + GameRules.money(w.payout);
+      return { text: text, company: c };
+    }
+    if (ch === GameRules.WILD) return { text: 'Wild: stands in for any letter' };
+    if (ch === GameRules.BULL) return { text: 'Bull: a wild that doubles its ticker (x2 each)  \u00b7  3+ on a line = Bull Run!' };
+    if (ch === GameRules.BEAR) return { text: 'Bear: halves every win on its line (/2 each)  \u00b7  3+ on a line = Bear Market!' };
+    return null;
+  },
+
+  // Clip the ticker to its frame (about 600px across) so any message fits.
+  setupTicker: function () {
+    const label = this.tickerLabel;
+    label.overflow = cc.Label.Overflow.CLAMP;
+    label.enableWrapText = false;
+    label.horizontalAlign = cc.Label.HorizontalAlign.LEFT;
+    label.node.width = TICKER_WIDTH / label.node.scaleX;
+    label.node.height = label.lineHeight || 20;
+  },
+
+  // The ticker is a fixed-width window scrolling through the full message,
+  // so long results never spill out of the ticker frame.
   tickerScroller: function () {
-    const text = this.tickerLabel.string;
-//    text = text[text.length - 1] + text.substring(0, text.length - 1);
-    let list = text.split("");
-    const letter = list.shift(); // Removes the first element of an array
-    list.push(letter); //	Adds new elements to the end of an array
- 
-    this.tickerLabel.string = list.join("");
+    const text = this.tickerText || '';
+    if (!text.length) return;
+    this.tickerPos = (this.tickerPos + 1) % text.length;
+    this.tickerLabel.string = this.tickerWindow();
+  },
+
+  tickerWindow: function () {
+    const text = this.tickerText;
+    const doubled = text + text;
+    return doubled.substr(this.tickerPos, Math.min(TICKER_CHARS, text.length));
   },
 
   startTicker: function(str) {
-    const padding = 75 - str.length;
-    str = ' '.repeat(padding) + str;
-    this.tickerLabel.string = str;
+    this.unschedule(this.tickerScroller);
+    // Pad short messages to the window so they scroll in from the right;
+    // leave a gap between repeats of long ones.
+    this.tickerText = ' '.repeat(Math.max(8, TICKER_CHARS - str.length)) + str;
+    this.tickerPos = 0;
+    this.tickerLabel.string = this.tickerWindow();
     this.schedule(this.tickerScroller, .1);
   },
-  
+
   spin: function() {
     // One spin at a time: ignore the button, Space, or any other caller until
     // every reel has settled.
     if (!this.ready || this.spinning) {
+      return;
+    }
+    if (credits < betSize) {
+      this.startTicker('Out of credits! Reload the page for a fresh ' + formatter.format(GameRules.BANKROLL) + ' bankroll.');
       return;
     }
     console.log("spin beginning");
@@ -504,16 +582,13 @@ cc.Class({
     SoundFX.unlock();
     SoundFX.spinStart();
 
-    if( outcome != undefined &&  outcome.hits.length ) {
-      outcome.hits = [];
-      drawNode.clear();
-      this.renderLines();
-    }
-    
-    do {
-      this.generateReels();
-      outcome = this.determineOutcome(values);
-     } while( outcome.hits.length > 3 );
+    drawNode.clear();
+    this.renderLines();
+    this.setInfo('');
+
+    // Every spin is an honest draw: the rows the reels land on decide the result.
+    this.generateReels();
+    outcome = GameRules.evaluate(catalog, this.visibleRows(), betSize);
 
     spinPlan = ReelPhysics.planSpin(reelsCount);
     spinClock = 0;
@@ -539,8 +614,9 @@ cc.Class({
 
     credits -= betSize;
     this.creditsLabel.string = formatter.format(credits);
-    this.tickerLabel.string = ""
     this.unschedule(this.tickerScroller);
+    this.tickerText = '';
+    this.tickerLabel.string = "";
   },
 
   // Called once every reel has settled on the outcome rows.
@@ -548,68 +624,32 @@ cc.Class({
     if (!this.spinning) {
       return;
     }
-    {
-      if( outcome.hits.length > 0 ) {
-        console.log("hits="+outcome.hits.length);
-        let results = "";
-        let won = 0;
-        for(let i in outcome.hits ) {
-          const stock = stocks[outcome.hits[i]];   // stocks[] lines up with symbols[]
-          if( results.length ) {
-            results += "   "
-          }
-          const result = stock.FIELD1 + ": " + formatter.format(stock.FIELD3);
-          console.log(result);
-          results += result;
-          const payout = parseFloat(stock.FIELD3);
-          if (Number.isFinite(payout)) {
-            credits += payout;
-            won += payout;
-          }
-        }
-        this.creditsLabel.string = formatter.format(credits);       
-         
-        this.startTicker("Winner!  " + results);
-        SoundFX.win(SoundFX.tierFor(won, betSize));
-               
-        for(let i in outcome.coordinates) {
-          const coord = outcome.coordinates[i];
-//          console.log(coord);
- 
-          this.lightLine(coord.row);
- 
-          // The winning word occupies reels start .. start+roll.length-1 on this row.
-          for( let reel = coord.start; reel < coord.start + coord.roll.length; reel++ ) {
-            this.rowLabel(reel, coord.row).node.color = cc.Color.RED;
-          }
-/*        
-        for(i in outcome.coordinates) {
-          const coord = outcome.coordinates[i];
-          console.log(coord);
-          for( j=0; j<reelsCount; j++) {
-            const index = stopsCount+parseInt(coord.row)-rowsCount;
-            console.log("index:"+index);
-            console.log("see "+values[j][index]);
-          }
-*/
-/*
-          let j = 0;
-          let k = 0;
-          while( j<coord.roll.length ) {
-            while( k<reelsCount ) {
-              console.log("comparing "+values[k][coord.row]+" to "+coord.roll[j]);
-              if( values[k][coord.row] == coord.roll[j] ) {
-                console.log("matched "+coord.roll[j]);
-                j++;
-              }
-              k++;
-            }
-          }
-*/
-        }
-      }
-    }
+    const result = outcome;
+    credits = Math.round((credits + result.total) * 100) / 100;
+    this.creditsLabel.string = formatter.format(credits);
+    this.highlight(result);
+
+    const text = GameRules.summary(result);
+    if (text) this.startTicker((result.total > 0 ? 'Winner!  ' : (result.total < 0 ? 'Ouch!  ' : '')) + text);
+
+    let won = 0, boosted = false, dragged = false, bullRun = false, bearMarket = false;
+    result.lines.forEach(function(line) {
+      if (line.payout > 0) won += line.payout;
+      bullRun = bullRun || line.bullRun;
+      bearMarket = bearMarket || line.bearMarket;
+      line.words.forEach(function(w) {
+        if (!line.bearMarket && w.multiplier > 1) boosted = true;
+        if (!line.bearMarket && w.multiplier < 1) dragged = true;
+      });
+    });
+    if (won > 0) SoundFX.win(SoundFX.tierFor(won, betSize));
+    if (bullRun) SoundFX.bullRun();
+    else if (boosted) SoundFX.bullBoost();
+    if (bearMarket) SoundFX.bearMarket();
+    else if (dragged) SoundFX.bearDrag();
+    console.log('spin result', JSON.stringify(this.visibleRows()), result.total);
     this.setSpinLocked(false);
+    this.setInfo(IDLE_HINT);
   }
 
 });
