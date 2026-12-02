@@ -49,7 +49,22 @@ const PICTURES = { '?': 'wild', '+': 'bull', '-': 'bear' };
 const TICKER_CHARS = 75;   // characters fed to the ticker window (clipped to TICKER_WIDTH)
 const TICKER_WIDTH = 596;  // px inside the ticker frame
 
-const IDLE_HINT = 'Bull = wild x2  \u00b7  Bear = /2 on its line  \u00b7  hover a tile for details';
+// Phones and tablets have no hover, so the hint says "tap" there.
+const TOUCH_UI = (function() {
+  try {
+    if (cc.sys.isMobile) return true;
+    return !!(window.matchMedia && window.matchMedia('(hover: none)').matches &&
+              (navigator.maxTouchPoints > 0 || 'ontouchstart' in window));
+  } catch (e) { return false; }
+})();
+const IDLE_HINT = 'Bull = wild x2  \u00b7  Bear = /2 on its line  \u00b7  ' +
+  (TOUCH_UI ? 'tap a tile for details' : 'hover a tile for details');
+
+// Smallest on-screen (CSS px) text size for the info line and the sound toggle
+// when the cabinet is scaled down on a phone.
+const MIN_INFO_PX = 9;
+const MIN_TOGGLE_PX = 8;
+const INFO_WIDTH = 620;   // design px the info line may use before it shrinks
 
 function isTypingTarget(target) {
   if (!target) return false;
@@ -301,7 +316,7 @@ cc.Class({
         SoundFX.toggleMuted();
       }
     };
-    ['pointerdown', 'mousedown', 'touchstart', 'keydown'].forEach(function(type) {
+    ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click', 'keydown'].forEach(function(type) {
       window.addEventListener(type, that._unlock, true);
     });
     window.addEventListener('keydown', this._onKeyDown, true);
@@ -322,22 +337,29 @@ cc.Class({
       const show = function(muted) { label.string = muted ? 'Sound off (M)' : 'Sound on (M)'; };
       show(SoundFX.isMuted());
       SoundFX.onMuteChange(show);
-      node.on(cc.Node.EventType.TOUCH_END, function() { SoundFX.unlock(); SoundFX.toggleMuted(); });
-      node.on(cc.Node.EventType.MOUSE_ENTER, function() {
+      // The label is small; give fingers a bigger invisible pad around it.
+      const pad = new cc.Node('muteHitPad');
+      pad.parent = fg;
+      pad.setAnchorPoint(1, 0.5);
+      pad.setPosition(300, 262);
+      pad.setContentSize(150, 40);
+      pad.on(cc.Node.EventType.TOUCH_END, function() { SoundFX.unlock(); SoundFX.toggleMuted(); });
+      pad.on(cc.Node.EventType.MOUSE_ENTER, function() {
         node.opacity = 255;
         if (cc.game.canvas) cc.game.canvas.style.cursor = 'pointer';
       });
-      node.on(cc.Node.EventType.MOUSE_LEAVE, function() {
+      pad.on(cc.Node.EventType.MOUSE_LEAVE, function() {
         node.opacity = 200;
         if (cc.game.canvas) cc.game.canvas.style.cursor = '';
       });
       this.muteLabel = label;
+      this.muteHitPad = pad;
     }
   },
 
   onDestroy: function() {
     const that = this;
-    ['pointerdown', 'mousedown', 'touchstart', 'keydown'].forEach(function(type) {
+    ['pointerdown', 'mousedown', 'touchstart', 'touchend', 'click', 'keydown'].forEach(function(type) {
       window.removeEventListener(type, that._unlock, true);
     });
     window.removeEventListener('keydown', this._onKeyDown, true);
@@ -353,6 +375,13 @@ cc.Class({
 
   // Drives the reels while a spin is running.
   update: function(dt) {
+    // Re-fit the small text when the page is resized or the phone is rotated.
+    const frame = cc.view.getFrameSize();
+    if (frame.width !== this._fitW || frame.height !== this._fitH) {
+      this._fitW = frame.width;
+      this._fitH = frame.height;
+      this.fitTextToScreen();
+    }
     if (!this.spinning || !spinPlan) return;
     spinClock += dt;
     let moving = 0;
@@ -473,6 +502,7 @@ cc.Class({
       label.horizontalAlign = cc.Label.HorizontalAlign.CENTER;
       this.infoLabel = label;
     }
+    this.fitTextToScreen();
 
     // Invisible hit area over the reel window: hover (or tap) a resting tile.
     const reels = this.reelNodes();
@@ -493,6 +523,33 @@ cc.Class({
       if (cc.game.canvas) cc.game.canvas.style.cursor = '';
     });
     this.hitArea = hit;
+  },
+
+  // Keep the info line and the sound toggle legible when the cabinet is scaled
+  // down (phones). Desktop sizes stay 13/12 px; long lines shrink to fit.
+  fitTextToScreen: function() {
+    const design = cc.view.getDesignResolutionSize();
+    const frame = cc.view.getFrameSize();
+    const scale = design.height > 0 && frame.height > 0 ? frame.height / design.height : 1;
+    const clamp = function(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); };
+    if (this.infoLabel) {
+      const size = clamp(Math.ceil(MIN_INFO_PX / scale), 13, 24);
+      const label = this.infoLabel;
+      label.fontSize = size;
+      label.lineHeight = Math.round(size * 1.25);
+      if (size > 13) {
+        label.enableWrapText = false;
+        label.overflow = cc.Label.Overflow.SHRINK;
+        label.node.setContentSize(INFO_WIDTH, label.lineHeight);
+      } else {
+        label.overflow = cc.Label.Overflow.NONE;
+      }
+    }
+    if (this.muteLabel) {
+      const size = clamp(Math.ceil(MIN_TOGGLE_PX / scale), 12, 20);
+      this.muteLabel.fontSize = size;
+      this.muteLabel.lineHeight = size + 2;
+    }
   },
 
   setInfo: function(text) {

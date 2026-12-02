@@ -47,7 +47,12 @@ function unlock() {
       const data = noise.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
     }
-    if (ctx.state === 'suspended' && ctx.resume) ctx.resume();
+    // iOS Safari reports 'interrupted' after a call, Siri or the app going to the
+    // background; both that and 'suspended' need a resume() from a gesture.
+    if ((ctx.state === 'suspended' || ctx.state === 'interrupted') && ctx.resume) {
+      const p = ctx.resume();
+      if (p && p.catch) p.catch(function () { /* retried on the next gesture */ });
+    }
     return true;
   } catch (e) {
     unavailable = true;

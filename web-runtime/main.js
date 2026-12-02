@@ -48,8 +48,40 @@
             });
         }
 
+        // Keep the engine's frame (the #GameDiv box, sized by CSS) in sync
+        // with the page. resizeWithBrowserSize() covers window resize and
+        // orientationchange, but phones report the new size a beat after
+        // rotating (and the iOS toolbar changes the visual viewport), so check
+        // again shortly after. _resizeEvent() is a no-op when nothing changed.
+        function syncView () {
+            if (cc.view && cc.view._resizeEvent) {
+                cc.view._resizeEvent();
+            }
+        }
+        function syncViewSoon () {
+            syncView();
+            [100, 300, 700].forEach(function (ms) { setTimeout(syncView, ms); });
+        }
+        function watchViewport () {
+            window.addEventListener('orientationchange', function () {
+                window.scrollTo(0, 0);
+                syncViewSoon();
+            });
+            window.addEventListener('resize', syncViewSoon);
+            if (window.visualViewport) {
+                window.visualViewport.addEventListener('resize', syncViewSoon);
+            }
+            // Android: the engine pins <body> to the canvas size on every
+            // resize, which would break the centered layout; undo that.
+            cc.view.setResizeCallback(function () {
+                document.body.style.width = '';
+                document.body.style.height = '';
+            });
+        }
+
         var onStart = function () {
             cc.view.resizeWithBrowserSize(true);
+            watchViewport();
             // UC browser on many android devices have performance issue with retina display
             if (cc.sys.os !== cc.sys.OS_ANDROID || cc.sys.browserType !== cc.sys.BROWSER_TYPE_UC) {
                 cc.view.enableRetina(true);
@@ -61,18 +93,11 @@
             }
 
             if (cc.sys.isMobile) {
-                if (settings.orientation === 'landscape') {
-                    cc.view.setOrientation(cc.macro.ORIENTATION_LANDSCAPE);
-                }
-                else if (settings.orientation === 'portrait') {
-                    cc.view.setOrientation(cc.macro.ORIENTATION_PORTRAIT);
-                }
-                // qq, wechat, baidu
-                cc.view.enableAutoFullScreen(
-                    cc.sys.browserType !== cc.sys.BROWSER_TYPE_BAIDU &&
-                    cc.sys.browserType !== cc.sys.BROWSER_TYPE_WECHAT &&
-                    cc.sys.browserType !== cc.sys.BROWSER_TYPE_MOBILE_QQ
-                );
+                // Play in whichever way the phone is held. A locked orientation
+                // makes the engine rotate the whole canvas 90 degrees, and
+                // auto-fullscreen jumps the page on the first tap, so neither.
+                cc.view.setOrientation(cc.macro.ORIENTATION_AUTO);
+                cc.view.enableAutoFullScreen(false);
             }
 
             // Limit downloading max concurrent task to 2, 
@@ -111,6 +136,7 @@
                     // play game
                     // cc.game.resume();
 
+                    syncViewSoon();
                     console.log('Success to load scene: ' + launchScene);
                 }
             );
