@@ -4,6 +4,7 @@
 //
 //   node tools/simulate.js [spins=10000] [seed=1]
 //   STRIP='{"blanks":20}' node tools/simulate.js     # try a different strip mix
+//   LIST=old.json node tools/simulate.js              # try another company list
 //
 // Reports hit rate, average return, Bull/Bear frequency and a bankroll test.
 'use strict';
@@ -11,7 +12,7 @@ const path = require('path');
 const fs = require('fs');
 const root = path.join(__dirname, '..', 'CocosCreator', 'StockSlots', 'assets');
 const Rules = require(path.join(root, 'Script', 'GameRules.js'));
-const data = JSON.parse(fs.readFileSync(path.join(root, 'resources', 'companylist.json'), 'utf8'));
+const data = JSON.parse(fs.readFileSync(process.env.LIST || path.join(root, 'resources', 'companylist.json'), 'utf8'));
 
 const spins = parseInt(process.argv[2] || '10000', 10);
 let seed = parseInt(process.argv[3] || '1', 10) >>> 0;
@@ -41,11 +42,12 @@ function spin() {
 }
 
 const s = { paid: 0, winSpins: 0, words: 0, wins: [], bullSeen: 0, bearSeen: 0, bulls: 0, bears: 0,
-  boosted: 0, dragged: 0, cancelled: 0, bullRuns: 0, bearMarkets: 0, netNegative: 0, byLen: {}, streak: 0, longest: 0 };
+  boosted: 0, dragged: 0, cancelled: 0, bullRuns: 0, bearMarkets: 0, netNegative: 0, byLen: {}, streak: 0, longest: 0,
+  tickerSpins: 0, naturalSpins: 0, naturalWords: 0, longSpins: 0 };
 for (let n = 0; n < spins; n++) {
   const res = spin();
   s.paid += res.total;
-  let words = 0, b = 0, d = 0;
+  let words = 0, b = 0, d = 0, natural = false, long = false;
   res.lines.forEach(function (l) {
     b += l.bulls; d += l.bears;
     if (l.bullRun) s.bullRuns++;
@@ -53,6 +55,8 @@ for (let n = 0; n < spins; n++) {
     l.words.forEach(function (w) {
       words++;
       s.byLen[w.length] = (s.byLen[w.length] || 0) + 1;
+      if (/^[A-Z]+$/.test(w.tiles)) { natural = true; s.naturalWords++; }   // spelled with real letters only
+      if (w.length >= 3) long = true;
       if (w.bulls > w.bears) s.boosted++;
       else if (w.bears > w.bulls) s.dragged++;
       else if (w.bulls) s.cancelled++;
@@ -62,6 +66,9 @@ for (let n = 0; n < spins; n++) {
   if (b) s.bullSeen++;
   if (d) s.bearSeen++;
   s.words += words;
+  if (words) s.tickerSpins++;
+  if (natural) s.naturalSpins++;
+  if (long) s.longSpins++;
   if (res.total > 0) { s.winSpins++; s.wins.push(res.total); s.streak = 0; }
   else { s.streak++; s.longest = Math.max(s.longest, s.streak); }
   if (res.total < 0) s.netNegative++;
@@ -84,10 +91,15 @@ const p = function (x) { return (100 * x / spins).toFixed(1) + '%'; };
 
 console.log('Stock Slots balance: %d spins, %d companies (prices as of %s), bet $%d', spins, data.companies.length, data.asOf, BET);
 console.log('  strip mix per reel:', JSON.stringify(mix), ' pool size', pool.length);
-console.log('  winning spins       %s  (1 in %s)', p(s.winSpins), (spins / Math.max(1, s.winSpins)).toFixed(1));
+const oneIn = function (n) { return '1 in ' + (spins / Math.max(1, n)).toFixed(1); };
+console.log('  ticker spins        %s  (%s)  any ticker spelled', p(s.tickerSpins), oneIn(s.tickerSpins));
+console.log('  natural spins       %s  (%s)  a ticker spelled with real letters only (no Wild/Bull)', p(s.naturalSpins), oneIn(s.naturalSpins));
+console.log('  3+ letter spins     %s  (%s)', p(s.longSpins), oneIn(s.longSpins));
+console.log('  winning spins       %s  (%s)  paid more than $0', p(s.winSpins), oneIn(s.winSpins));
 console.log('  return to player    %s of bets  (avg payout $%s per $%d spin)', (100 * s.paid / (spins * BET)).toFixed(1) + '%', (s.paid / spins).toFixed(2), BET);
 console.log('  win size            median $%s, 90th pct $%s, max $%s', pct(s.wins, 0.5).toFixed(2), pct(s.wins, 0.9).toFixed(2), (s.wins[s.wins.length - 1] || 0).toFixed(2));
-console.log('  words by length    ', JSON.stringify(s.byLen));
+console.log('  tickers by length   %s  (%d tickers, %d natural)', Object.keys(s.byLen).map(function (n) {
+  return n + ': ' + s.byLen[n] + ' (' + (100 * s.byLen[n] / Math.max(1, s.words)).toFixed(1) + '%)'; }).join(', '), s.words, s.naturalWords);
 console.log('  longest dry streak  %d spins', s.longest);
 console.log('  Bull in window      %s of spins (%s Bulls/spin)', p(s.bullSeen), (s.bulls / spins).toFixed(2));
 console.log('  Bear in window      %s of spins (%s Bears/spin)', p(s.bearSeen), (s.bears / spins).toFixed(2));
