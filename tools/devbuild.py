@@ -10,6 +10,9 @@ Creator 1.5.2 builder produced in 2017:
     index.html, main.js, cocos2d-js-min.js, style-*.css, splash.png   (copied from web-runtime/)
     src/settings.js   asset uuid -> path map, scene list, packed-asset list (generated)
     src/project.js    Machine.js + Reel.js wrapped in Creator's module bundle (generated)
+    (every file is cache-busted by content hash: index.html's links get ?v=<hash>,
+     and main.js adds ?v=<hash> to everything the engine downloads, from
+     settings.fileHashes, so a deploy never mixes in stale browser-cached files)
     res/import/...    scene (.fire), animation (.anim) and SpriteFrames (generated from .meta files)
     res/raw-assets/   textures and resources/ files (copied from assets/)
     res/raw-internal/ engine built-in button/panel images (copied from web-runtime/)
@@ -24,9 +27,11 @@ Only the Python 3 standard library is needed (3.7+). No npm install, no Cocos Cr
 """
 import argparse
 import glob
+import hashlib
 import http.server
 import json
 import os
+import re
 import shutil
 import socketserver
 import sys
@@ -104,7 +109,6 @@ def bundle_scripts(script_dir):
     so the engine can match scene components to scripts. require('Name') between
     scripts resolves by file name, as in Creator.
     """
-    import re
     modules = []
     for path in sorted(glob.glob(os.path.join(script_dir, '*.js'))):
         name = os.path.splitext(os.path.basename(path))[0]
@@ -129,6 +133,56 @@ def bundle_scripts(script_dir):
             % (json.dumps(name), json.dumps(cid), json.dumps(name), name, src, json.dumps(deps)))
     names = [m[0] for m in modules]
     return loader + '({\n' + ',\n'.join(parts) + '\n},{},' + json.dumps(names) + ');\n', modules
+
+
+def file_hashes(root):
+    """{'path/rel/to/root': first 10 hex digits of the file's sha1} for every file."""
+    out = {}
+    for path in sorted(glob.glob(os.path.join(root, '**', '*'), recursive=True)):
+        if os.path.isfile(path):
+            with open(path, 'rb') as f:
+                out[os.path.relpath(path, root).replace(os.sep, '/')] = hashlib.sha1(f.read()).hexdigest()[:10]
+    return out
+
+
+def stamp_css_urls(root):
+    """Append ?v=<content hash> to local url(...) references in the top-level stylesheets."""
+    for css in glob.glob(os.path.join(root, '*.css')):
+        with open(css, encoding='utf-8') as f:
+            text = f.read()
+
+        def stamp(m):
+            url = m.group(2)
+            target = os.path.join(root, url)
+            if not os.path.isfile(target):
+                return m.group(0)
+            with open(target, 'rb') as f:
+                digest = hashlib.sha1(f.read()).hexdigest()[:10]
+            return 'url(%s%s?v=%s%s)' % (m.group(1), url, digest, m.group(1))
+
+        text = re.sub(r'url\((["\']?)(?![a-z]+:|//|#)([^"\')?#]+)\1\)', stamp, text)
+        with open(css, 'w', encoding='utf-8') as f:
+            f.write(text)
+
+
+def stamp_index_html(root):
+    """Append ?v=<content hash> to index.html's local href/src links (css, settings.js, main.js)."""
+    path = os.path.join(root, 'index.html')
+    with open(path, encoding='utf-8') as f:
+        html = f.read()
+
+    def stamp(m):
+        attr, url = m.group(1), m.group(2)
+        target = os.path.join(root, url)
+        if not os.path.isfile(target):
+            return m.group(0)
+        with open(target, 'rb') as f:
+            digest = hashlib.sha1(f.read()).hexdigest()[:10]
+        return '%s="%s?v=%s"' % (attr, url, digest)
+
+    html = re.sub(r'\b(href|src)="(?![a-z]+:|//|#)([^"?#]+\.(?:css|js))"', stamp, html)
+    with open(path, 'w', encoding='utf-8') as f:
+        f.write(html)
 
 
 def build(out_dir=DEFAULT_OUT, quiet=False):
@@ -199,14 +253,25 @@ def build(out_dir=DEFAULT_OUT, quiet=False):
         'packedAssets': {PACK_ID: pack_ids},
         'orientation': '',
     }
-    os.makedirs(os.path.join(tmp, 'src'), exist_ok=True)
-    with open(os.path.join(tmp, 'src', 'settings.js'), 'w', encoding='utf-8') as f:
-        f.write('_CCSettings=' + json.dumps(settings, separators=(',', ':')) + ';\n')
 
     # 4. project.js
+    os.makedirs(os.path.join(tmp, 'src'), exist_ok=True)
     js, modules = bundle_scripts(os.path.join(ASSETS, 'Script'))
     with open(os.path.join(tmp, 'src', 'project.js'), 'w', encoding='utf-8') as f:
         f.write(js)
+
+    # 5. cache busting. The server sends no Cache-Control, so browsers (Safari
+    # especially) may reuse old copies for a long time. Every URL carries its
+    # file's content hash instead: unchanged files stay cached, changed ones
+    # are fetched fresh.
+    stamp_css_urls(tmp)
+    hashes = {rel: h for rel, h in file_hashes(tmp).items()
+                if rel not in ('index.html', 'src/settings.js')}
+    settings['fileHashes'] = hashes
+    settings['buildId'] = hashlib.sha1(json.dumps(hashes, sort_keys=True).encode()).hexdigest()[:10]
+    with open(os.path.join(tmp, 'src', 'settings.js'), 'w', encoding='utf-8') as f:
+        f.write('_CCSettings=' + json.dumps(settings, separators=(',', ':')) + ';\n')
+    stamp_index_html(tmp)
 
     # swap into place so a running server never sees a half-written build
     old = out_dir + '.old'

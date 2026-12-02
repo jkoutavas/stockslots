@@ -2,6 +2,159 @@
 
     'use strict';
 
+    var SETTINGS = window._CCSettings || {};
+
+    // ---- cache busting -------------------------------------------------------
+    // heynow.com sends no Cache-Control, so a browser may keep reusing files
+    // from an earlier deploy (Safari kept a 2017 companylist.json). devbuild.py
+    // writes each file's content hash into settings.fileHashes; every URL the
+    // page or the engine fetches gets ?v=<hash>, so a changed file is always a
+    // new URL and an unchanged one stays cached.
+    var FILE_HASHES = SETTINGS.fileHashes || {};
+    var BUILD_ID = SETTINGS.buildId || '';
+    var PAGE_BASE = window.location.href.replace(/[?#].*$/, '').replace(/[^/]*$/, '');
+
+    function bust (url) {
+        if (typeof url !== 'string' || !url || /^(data|blob):/i.test(url) || /[?&]v=/.test(url)) {
+            return url;
+        }
+        var key = url.split('#')[0].split('?')[0];
+        if (key.indexOf(PAGE_BASE) === 0) {
+            key = key.slice(PAGE_BASE.length);
+        }
+        else if (/^([a-z]+:)?\/\//i.test(key)) {
+            return url;   // another site: leave it alone
+        }
+        key = key.replace(/^\.\//, '');
+        var v = FILE_HASHES[key] || BUILD_ID;
+        return v ? url + (url.indexOf('?') < 0 ? '?' : '&') + 'v=' + v : url;
+    }
+
+    // Every engine download (scene/pack JSON, textures, raw assets such as
+    // companylist.json, scripts) goes through cc.loader.downloader.extMap and
+    // reads item.url when the request starts. Fetch the busted URL but put the
+    // plain one back, since the engine keys its caches (textures) by item.url.
+    function installLoaderCacheBusting () {
+        var downloader = cc.loader && cc.loader.downloader;
+        if (!downloader || !downloader.extMap) {
+            return;
+        }
+        Object.keys(downloader.extMap).forEach(function (type) {
+            var handler = downloader.extMap[type];
+            if (typeof handler !== 'function' || handler._cacheBusted) {
+                return;
+            }
+            var wrapped = function (item, callback) {
+                var url = item && item.url;
+                var busted = bust(url);
+                if (busted === url) {
+                    return handler.call(this, item, callback);
+                }
+                item.url = busted;
+                try {
+                    return handler.call(this, item, callback);
+                }
+                finally {
+                    item.url = url;
+                }
+            };
+            wrapped._cacheBusted = true;
+            downloader.extMap[type] = wrapped;
+        });
+    }
+
+    // ---- page layout ---------------------------------------------------------
+    // #GameDiv is the engine's frame. Give it an exact 16:9 pixel size that
+    // fits the visible viewport (minus the header/footer/hint when shown, the
+    // safe-area padding and the frame border), capped at 1280x720, then let
+    // the engine re-read it. This does not depend on newer CSS (dvh,
+    // aspect-ratio, min()), so older iOS Safari (e.g. iPhone SE, iOS 15) gets
+    // the same fit; style-desktop.css only provides a first-paint fallback.
+    var COMPACT_QUERY = '(max-width: 700px), (max-height: 500px)';
+    var engineStarted = false;
+
+    function px (value) {
+        return parseFloat(value) || 0;
+    }
+
+    function outerHeight (el) {
+        if (!el) {
+            return 0;
+        }
+        var cs = window.getComputedStyle(el);
+        if (cs.display === 'none') {
+            return 0;
+        }
+        return el.offsetHeight + px(cs.marginTop) + px(cs.marginBottom);
+    }
+
+    function viewportSize () {
+        var de = document.documentElement;
+        var w = Math.min(window.innerWidth || de.clientWidth, de.clientWidth || window.innerWidth);
+        var h = window.innerHeight || de.clientHeight;
+        var vv = window.visualViewport;
+        if (vv && vv.width > 0 && vv.height > 0 && (!vv.scale || vv.scale <= 1.01)) {
+            w = Math.min(w, vv.width);
+            h = Math.min(h, vv.height);
+        }
+        return { width: w, height: h };
+    }
+
+    function layoutGameDiv () {
+        var div = document.getElementById('GameDiv');
+        if (!div || !window.getComputedStyle) {
+            return false;
+        }
+        var compact = window.matchMedia ? window.matchMedia(COMPACT_QUERY).matches : false;
+        var view = viewportSize();
+        var body = window.getComputedStyle(document.body);
+        var frame = window.getComputedStyle(div);
+        var border = px(frame.borderLeftWidth) + px(frame.borderRightWidth);
+        var borderY = px(frame.borderTopWidth) + px(frame.borderBottomWidth);
+        var gutterX = compact ? 0 : 24;   // keep clear of a desktop scrollbar
+        var gutterY = compact ? 0 : 16;
+        var chrome = outerHeight(document.querySelector('h1.header')) +
+                     outerHeight(document.querySelector('p.footer')) +
+                     outerHeight(document.querySelector('.rotate-hint'));
+        var availW = view.width - px(body.paddingLeft) - px(body.paddingRight) - border - gutterX;
+        var availH = view.height - px(body.paddingTop) - px(body.paddingBottom) - borderY - chrome - gutterY;
+        var w = Math.floor(Math.max(0, Math.min(1280, availW, availH * 16 / 9)));
+        var h = Math.min(Math.floor(availH), Math.round(w * 9 / 16));
+        var width = w + 'px', height = h + 'px';
+        if (div.style.width === width && div.style.height === height) {
+            return false;
+        }
+        div.style.width = width;
+        div.style.height = height;
+        return true;
+    }
+
+    // Re-fit the page, then let the engine re-read the frame. Phones report
+    // the final size a beat after rotating (and the iOS toolbar changes the
+    // visual viewport), so check again shortly after. Both steps are no-ops
+    // when nothing changed.
+    function syncView () {
+        layoutGameDiv();
+        if (engineStarted && cc.view && cc.view._resizeEvent) {
+            cc.view._resizeEvent();
+        }
+    }
+    function syncViewSoon () {
+        syncView();
+        [100, 300, 700].forEach(function (ms) { setTimeout(syncView, ms); });
+    }
+
+    layoutGameDiv();
+    window.addEventListener('resize', syncViewSoon);
+    window.addEventListener('orientationchange', function () {
+        window.scrollTo(0, 0);
+        syncViewSoon();
+    });
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncViewSoon);
+    }
+    window.addEventListener('load', syncViewSoon);
+
     function boot () {
 
         var settings = window._CCSettings;
@@ -48,40 +201,16 @@
             });
         }
 
-        // Keep the engine's frame (the #GameDiv box, sized by CSS) in sync
-        // with the page. resizeWithBrowserSize() covers window resize and
-        // orientationchange, but phones report the new size a beat after
-        // rotating (and the iOS toolbar changes the visual viewport), so check
-        // again shortly after. _resizeEvent() is a no-op when nothing changed.
-        function syncView () {
-            if (cc.view && cc.view._resizeEvent) {
-                cc.view._resizeEvent();
-            }
-        }
-        function syncViewSoon () {
-            syncView();
-            [100, 300, 700].forEach(function (ms) { setTimeout(syncView, ms); });
-        }
-        function watchViewport () {
-            window.addEventListener('orientationchange', function () {
-                window.scrollTo(0, 0);
-                syncViewSoon();
-            });
-            window.addEventListener('resize', syncViewSoon);
-            if (window.visualViewport) {
-                window.visualViewport.addEventListener('resize', syncViewSoon);
-            }
+        var onStart = function () {
+            engineStarted = true;
+            cc.view.resizeWithBrowserSize(true);
             // Android: the engine pins <body> to the canvas size on every
             // resize, which would break the centered layout; undo that.
             cc.view.setResizeCallback(function () {
                 document.body.style.width = '';
                 document.body.style.height = '';
             });
-        }
-
-        var onStart = function () {
-            cc.view.resizeWithBrowserSize(true);
-            watchViewport();
+            syncView();
             // UC browser on many android devices have performance issue with retina display
             if (cc.sys.os !== cc.sys.OS_ANDROID || cc.sys.browserType !== cc.sys.BROWSER_TYPE_UC) {
                 cc.view.enableRetina(true);
@@ -157,7 +286,9 @@
             jsList = jsList.concat(['jsb_anysdk.js', 'jsb_anysdk_constants.js']);
         }
 
-        jsList = jsList.map(function (x) { return 'src/' + x; });
+        jsList = jsList.map(function (x) { return bust('src/' + x); });
+
+        installLoaderCacheBusting();
 
         var option = {
             //width: width,
@@ -182,7 +313,7 @@
 
         var cocos2d = document.createElement('script');
         cocos2d.async = true;
-        cocos2d.src = window._CCSettings.debug ? 'cocos2d-js.js' : 'cocos2d-js-min.js';
+        cocos2d.src = bust(window._CCSettings.debug ? 'cocos2d-js.js' : 'cocos2d-js-min.js');
 
         var engineLoaded = function () {
             document.body.removeChild(cocos2d);

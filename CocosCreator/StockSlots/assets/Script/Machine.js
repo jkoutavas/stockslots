@@ -269,20 +269,46 @@ cc.Class({
     this.setupControls();
     this.setupInfo();
             
-    const url = cc.url.raw( 'resources/companylist.json' );
-    const that = this;
-    cc.loader.load( url, function( err, res)
-    {
-//      console.log( 'load['+ url +'], err['+err+'] result: ' + JSON.stringify( res ) );
+    this.loadCompanies(0);
+  },
 
+  // companylist.json -> catalog + reel pool. A stale cached copy (the 2017
+  // file was a bare array of {FIELD1, ...}) or a failed load would otherwise
+  // leave zero letters and reels of only blanks/wilds/Bulls/Bears, so check
+  // it, retry once bypassing the cache, and fail loudly instead.
+  loadCompanies: function(attempt) {
+    const that = this;
+    const url = cc.url.raw('resources/companylist.json');
+    const request = attempt === 0 ? url : { url: url + '?reload=' + Date.now(), type: 'json' };
+    cc.loader.load(request, function(err, res) {
+      const problem = err ? 'failed to load (' + (err.message || err.errorMessage || err) + ')'
+        : Array.isArray(res) ? 'is the old 2017 format (a bare array), probably a stale cached copy'
+        : !res || !Array.isArray(res.companies) ? 'has no "companies" list'
+        : null;
       // {asOf, companies: [{symbol, name, sector, price}]}, from
       // tools/refresh_companylist.py. Keep only 2-5 letter symbols with a real price.
-      const companies = ((res && res.companies) || []).filter(function(c) {
-        return /^[A-Z]{2,5}$/.test(c.symbol) && Number.isFinite(c.price) && c.price > 0;
+      const companies = problem ? [] : res.companies.filter(function(c) {
+        return c && /^[A-Z]{2,5}$/.test(c.symbol) && Number.isFinite(c.price) && c.price > 0;
       });
-      catalog = GameRules.makeCatalog(companies);
-      pool = GameRules.stripPool(catalog);
-      that.asOf = res && res.asOf;
+      const nextCatalog = companies.length ? GameRules.makeCatalog(companies) : null;
+      const nextPool = nextCatalog ? GameRules.stripPool(nextCatalog) : null;
+      const letters = nextPool ? nextPool.filter(function(ch) { return /^[A-Z]$/.test(ch); }).length : 0;
+      if (problem || !letters) {
+        const why = 'Stock Slots: companylist.json ' + (problem || 'has no usable companies') + '.';
+        if (attempt === 0) {
+          console.warn(why + ' Retrying without the browser cache.');
+          that.loadCompanies(1);
+          return;
+        }
+        console.error(why + ' Not starting the reels; reload the page to try again.');
+        that.startTicker('Could not load the stock list. Reload the page to try again.');
+        that.setInfo('Could not load the stock list. Reload the page to try again.');
+        return;
+      }
+
+      catalog = nextCatalog;
+      pool = nextPool;
+      that.asOf = res.asOf;
 
       that.startTicker("Welcome to Stock Slots… give'r a spin!");
       that.betLabel.string = wholeDollars.format(betSize);
@@ -297,6 +323,12 @@ cc.Class({
       }
       that.ready = true;
     });
+  },
+
+  // For diagnosing from the console: cc.find('Canvas/machine').getComponent('Machine').reelStats()
+  reelStats: function() {
+    const letters = pool ? pool.filter(function(ch) { return /^[A-Z]$/.test(ch); }).length : 0;
+    return { companies: catalog ? catalog.companies.length : 0, pool: pool ? pool.length : 0, letters: letters, asOf: this.asOf };
   },
 
   // Spin button lock, keyboard shortcuts, audio unlock and the mute toggle.
