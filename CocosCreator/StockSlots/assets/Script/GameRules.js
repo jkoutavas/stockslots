@@ -23,18 +23,20 @@ const BEAR = '-';
 // Money. One spin costs BET; a spelled ticker pays one share at its price.
 // (The 2017 list was ~3,000 NASDAQ small caps, median price ~$17, on a $5 bet;
 // today's well-known names have a median of ~$134, so the bet and bankroll
-// were scaled up and tuned with tools/simulate.js to return ~95% of bets.)
+// were scaled up and tuned with tools/simulate.js to return ~95-98% of bets.)
 const BET = 100;
 const BANKROLL = 10000;
 
 // Reel strip mix: for every 100 letter tiles (weighted by how often each
 // letter appears in the ticker list) the strip gets this many of each special.
+// Tuned with tools/simulate.js for the ~560-company list: about 29% of spins
+// spell a ticker (12% with real letters only) at ~95-98% return to player.
 const STRIP = {
   letters: 100,
-  blanks: 18,
+  blanks: 16,
   wilds: 4,
-  bulls: 5,
-  bears: 7,
+  bulls: 3,
+  bears: 8,
 };
 
 // Bull Run bonus, in bets, by number of Bulls on the line.

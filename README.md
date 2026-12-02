@@ -27,7 +27,7 @@ You start with $10,000 and each spin costs $100. The reels show 4 rows of 5 tile
 
 Put simply, a word pays `price × 2^(Bulls in the word − Bears on its line)`. Each Bull and Bear has its own sound when it lands, and a win that a Bull boosted or a Bear dragged down gets an extra cue (a fanfare for a Bull Run, a crash for a Bear Market). Mute (M) silences them all.
 
-**Balance**, from `node tools/simulate.js` (10,000 spins with the game's own rules): about 1 in 4 spins wins, the game returns about 93-100% of what you bet depending on the run (a typical win is $245, the top 10% are $870 or more), a Bull Run comes about every 550 spins and a Bear Market about every 200. Of 1,000 simulated players who make 200 spins, about 42% finish ahead and fewer than 1% go broke.
+**Balance**, from `node tools/simulate.js` (50,000 spins with the game's own rules, three seeds): about 29% of spins (1 in 3.5) spell a ticker, and 12% (1 in 8) spell one with real letters only, no Wild or Bull. About 30% of tickers are 3 letters or longer. The game returns about 95-98% of what you bet; a typical win is about $200 and the top 10% are $830 or more. A Bear Market comes about every 120 spins and a Bull Run about every 1,500-2,500. Of 1,000 simulated players who make 200 spins, about 40% finish ahead and fewer than 1% go broke.
 
 
 ## The Repository
@@ -98,7 +98,7 @@ Stock Slots was originally built in 2017 with Cocos Creator 1.5.2, which is why 
 
 Stock data is still "hard coded" into the app, in `assets/resources/companylist.json`. Phase II of the app will have a GraphQL interface to a stock quote server.
 
-The list holds about 280 well-known US-listed companies across tech, finance, consumer, health care, energy, industrials and more. Each entry has a 2-5 letter ticker (the tiles), a short display name, a sector, and the last price, which is also the payout:
+The list holds 558 well-known US-listed companies: 490 from the S&P 500 and NASDAQ-100 plus 68 other household names (Toyota, TSMC, Spotify, Roblox and so on), across tech, finance, consumer, health care, energy, industrials and more. It leaves out 1-letter tickers (F, T, V, C...), class-share tickers with a dot (BRK.B, BF.B), and stocks over $1,000 a share. Each entry has a 2-5 letter ticker (the tiles), a short display name, a sector, and the last price, which is also the payout:
 
 ```json
 {"asOf": "2026-12-01", "source": "...", "companies": [
@@ -116,7 +116,7 @@ python3 tools/refresh_companylist.py --dry-run  # just show what would change
 
 The script drops tickers that no longer trade, have gone quiet for more than 10 days, or cost more than $1,000 a share (they'd overpay against the $100 bet). To change which companies are in play, edit the list (or pass `--seed list.tsv` with `SYMBOL<tab>Name<tab>Sector` lines) and run it again; then run `node tools/simulate.js` to check the balance still feels right. 1-letter tickers aren't used, since a ticker needs at least 2 tiles.
 
-The 2017 list was that year's NASDAQ company list: over 3,000 mostly small companies with a median price of about $17, played against a $5 bet. Today's well-known names have a median price of about $134, so the bet and bankroll went up to $100 and $10,000. Winning a real share stays fun, and the game returns roughly what you put in (see **Balance** above).
+The 2017 list was that year's NASDAQ company list: over 3,000 mostly small companies with a median price of about $17, played against a $5 bet. Today's well-known names have a median price of about $130, so the bet and bankroll went up to $100 and $10,000. Winning a real share stays fun, and the game returns roughly what you put in (see **Balance** above).
 
 ## Deployment
 
