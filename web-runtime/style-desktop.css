@@ -155,10 +155,6 @@ h1 {
     touch-action: manipulation;
 }
 
-.rotate-hint {
-    display: none;
-}
-
 /* Phones and other compact screens: drop the page chrome and the frame. */
 @media (max-width: 700px), (max-height: 500px) {
     :root {
@@ -198,10 +194,18 @@ h1 {
     }
 }
 
-/* Portrait phones: room to spare above and below, so show a title and a hint. */
+/* Portrait phones: the Vegas backdrop is dropped and the frame is the square
+   cabinet alone (main.js sizes it exactly; this is the first-paint fallback).
+   There's room above it for a small title. */
 @media (max-width: 700px) and (orientation: portrait) {
     :root {
-        --chrome: 120px;
+        --chrome: 60px;
+    }
+    #GameDiv {
+        width: 100vw;
+        height: 100vw;
+        width: min(var(--avail-w), var(--avail-h));
+        height: min(var(--avail-w), var(--avail-h));
     }
     h1.header {
         display: block;
@@ -210,10 +214,146 @@ h1 {
         color: #ddd;
         text-shadow: none;
     }
-    .rotate-hint {
-        display: block;
-        margin: 16px 0 0;
-        font-size: 13px;
-        color: #999;
+}
+
+/* About popover (opened from "About" on the cabinet, or the ? key). Native
+   HTML over the game so text is sharp and links are real links. The card
+   never exceeds the visible area (inside the safe areas); its body scrolls
+   if a very short screen can't fit it, while the title and close button stay put. */
+.about {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 100;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: calc(env(safe-area-inset-top, 0px) + 8px) calc(env(safe-area-inset-right, 0px) + 8px)
+             calc(env(safe-area-inset-bottom, 0px) + 8px) calc(env(safe-area-inset-left, 0px) + 8px);
+    background: rgba(0, 0, 0, 0.72);
+    text-align: left;
+    -webkit-tap-highlight-color: transparent;
+}
+.about[hidden] {
+    display: none;
+}
+.about-card {
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 380px;
+    max-height: 100%;
+    background: #1d1b1e;
+    color: #ece8ea;
+    border: 1px solid #8e1b2c;
+    border-top: 4px solid #d81f3c;
+    border-radius: 10px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+    font: 13px/1.38 -apple-system, BlinkMacSystemFont, "Helvetica Neue", Helvetica, Arial, sans-serif;
+}
+.about-head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 6px 0 14px;
+}
+.about-head h2 {
+    margin: 0;
+    font-size: 18px;
+    line-height: 1.2;
+    color: #fff;
+}
+.about-version {
+    font-size: 13px;
+    font-weight: normal;
+    color: #b9aeb2;
+}
+.about-close {
+    flex: none;
+    width: 40px;
+    height: 40px;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 20px;
+    background: transparent;
+    color: #ddd;
+    font-size: 26px;
+    line-height: 40px;
+    cursor: pointer;
+    touch-action: manipulation;
+}
+.about-close:hover, .about-close:focus-visible {
+    background: rgba(255, 255, 255, 0.12);
+    color: #fff;
+    outline: none;
+}
+.about-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+    padding: 0 14px 12px;
+}
+.about-body p, .about-body ul {
+    margin: 0 0 8px;
+}
+.about-body h3 {
+    margin: 8px 0 2px;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #ff6b7d;
+}
+.about-credit {
+    color: #c9bfc3;
+}
+.about-legend {
+    padding-left: 16px;
+}
+.about-legend li {
+    margin: 0 0 3px;
+}
+.about-legend b, .about-keys b {
+    color: #fff;
+}
+.about-keys {
+    color: #d6cdd1;
+}
+.about-foot {
+    margin-bottom: 0 !important;
+    padding-top: 8px;
+    border-top: 1px solid #3a3236;
+    font-size: 12px;
+    color: #a99ea3;
+}
+.about a {
+    color: #ff8796;
+    text-decoration: underline;
+}
+.about a:hover, .about a:focus-visible {
+    color: #ffb3bd;
+}
+
+/* Short landscape phones: use the width, so less of it has to scroll. */
+@media (max-height: 500px) and (min-width: 500px) {
+    .about-card {
+        max-width: 560px;
+    }
+    .about-body {
+        column-count: 2;
+        column-gap: 20px;
+    }
+    .about-body > * {
+        break-inside: avoid;
+    }
+    .about-foot {
+        column-span: all;
     }
 }

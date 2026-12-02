@@ -31,7 +31,29 @@
   </div>
 </div>
 
-<p class="rotate-hint">Turn your phone sideways for a bigger machine</p>
+<div id="aboutModal" class="about" hidden>
+  <div class="about-card" role="dialog" aria-modal="true" aria-labelledby="aboutTitle">
+    <div class="about-head">
+      <h2 id="aboutTitle">Stock Slots <span class="about-version" data-about="version"></span></h2>
+      <button type="button" class="about-close" data-about-close aria-label="Close">&times;</button>
+    </div>
+    <div class="about-body">
+      <p class="about-credit">A game by <a href="https://heynow.com/games/" target="_blank" rel="noopener noreferrer">Heynow Games</a></p>
+      <h3>How to play</h3>
+      <p>5 reels, 4 lines, <span data-about="bet">$100</span> a spin. Spell any of <span data-about="count">558</span> US tickers (2&ndash;5 letters) on a line to win one share at its price.</p>
+      <ul class="about-legend">
+        <li><b>WILD!!</b> any letter</li>
+        <li><b>Bull</b> any letter, &times;2 its ticker. 3/4/5 on a line: Bull Run, +10/25/100 bets</li>
+        <li><b>Bear</b> breaks words, &divide;2 its line, cancels a Bull. 3+: Bear Market, the line pays nothing, &minus;1 bet</li>
+      </ul>
+      <p class="about-keys"><b>Space</b>/Spin to spin &middot; <b>M</b> sound &middot; tap or hover a tile for details</p>
+      <p class="about-foot">Prices as of <span data-about="asOf">&hellip;</span> &middot; For fun only, no real money<br>
+        <a href="https://heynow.com/games/" target="_blank" rel="noopener noreferrer">Heynow Games</a> &middot;
+        <a href="https://github.com/jkoutavas/stockslots" target="_blank" rel="noopener noreferrer">GitHub</a> &middot;
+        &copy; 2017&ndash;present Heynow Games</p>
+    </div>
+  </div>
+</div>
 
 <p class="footer">Created with <a href="http://cocos.com/cocoscreator" title="cocos creator">Cocos Creator</a></p>
 
